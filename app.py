@@ -28,6 +28,7 @@ from pathlib import Path
 from chessmaker.chess.pieces import King
 from guerrero import create_game
 from piezas import PIEZAS
+from iconos import svg, css_icono
 import threading
 from bot import NIVELES
 from chessmaker.events import EventPriority
@@ -207,6 +208,46 @@ for piece, piece_type in PIECE_TYPES.items():
     PIECE_URLS[piece] = (_data_uri(f"w{piece_type}.svg"), _data_uri(f"b{piece_type}.svg"))
 
 PROMO_NAMES = {"Queen": "Dama", "Rook": "Torre", "Bishop": "Alfil", "Knight": "Caballo"}
+
+# ---------------------------------------------------------------- iconos de la interfaz
+def _imagen_css(selector: str, url: str, tam: str = "1.7em") -> str:
+    return (f'{selector}{{content:"";display:inline-block;width:{tam};height:{tam};flex:none;'
+            f'background:url({url}) center/contain no-repeat;}}')
+
+
+CSS += "\n".join([
+    css_icono('#input-container .form-check-label:has(input[name="mode"][idx="0"])::before', "usuarios", "1.35em"),
+    css_icono('#input-container .form-check-label:has(input[name="mode"][idx="1"])::before', "enlace", "1.35em"),
+    css_icono('#input-container .form-check-label:has(input[name="mode"][idx="2"])::before', "mundo", "1.35em"),
+    css_icono('#input-container .form-check-label:has(input[name="mode"][idx="3"])::before', "bot", "1.35em"),
+    _imagen_css('#input-container .form-check-label:has(input[name="color"][idx="0"])::before', PIECE_URLS["King"][0]),
+    _imagen_css('#input-container .form-check-label:has(input[name="color"][idx="1"])::before', PIECE_URLS["King"][1]),
+    css_icono('#pywebio-scope-acciones .btn-secondary::before', "balanza"),
+    css_icono('#pywebio-scope-acciones .btn-danger::before, .modal .btn-danger::before', "bandera"),
+    css_icono('#pywebio-scope-acciones .btn-warning::before, #pywebio-scope-fin-botones .btn-warning::before', "reiniciar"),
+    css_icono('#pywebio-scope-acciones .btn-dark::before, #pywebio-scope-fin-botones .btn-dark::before', "casa"),
+    css_icono('#input-container button[name="public_games"]::before', "espadas"),
+    _imagen_css('.espera-pieza::before', PIECE_URLS["Guerrero"][0], "1.3em"),
+    """
+#input-container .form-check-label .form-check-input {order:-2;}
+#input-container .form-check-label::before {order:-1; color:#b88a3e;}
+#input-container .form-check:has(input:checked) .form-check-label::before {color:#7a5524;}
+#pywebio-scope-acciones .btn, #pywebio-scope-fin-botones .btn, .modal .btn, #input-container button[name="public_games"] {
+  display:inline-flex; align-items:center; justify-content:center; gap:.5em;}
+#pywebio-scope-fin-botones > div {display:flex; gap:10px; justify-content:center; flex-wrap:wrap;}
+.btn-light {background:#f3ece0 !important; color:#4a3622 !important;}
+.fin-icono {width:76px; height:76px; margin:0 auto 6px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+  color:#7a5524; background: radial-gradient(circle at 35% 30%, #fff8e6, #e9c98b 70%, #b88a3e);
+  box-shadow: 0 0 0 4px rgba(240,194,123,.35), 0 10px 26px rgba(0,0,0,.25); font-size:1em;}
+.fin-icono svg {width:40px; height:40px;}
+.bot-info {display:flex; align-items:center; justify-content:center; gap:.5em;}
+.bot-info .ic svg {width:1.35em; height:1.35em; display:block; color:#f0c27b;}
+.espera {display:flex; align-items:center; justify-content:center; gap:.5em;}
+.espera-pieza {display:inline-flex; animation: girar 2.4s ease-in-out infinite;}
+@keyframes girar {0%,40% {transform: rotate(0);} 50%,90% {transform: rotate(180deg);} 100% {transform: rotate(360deg);}}
+""",
+])
+
 MOVE_LABELS = {"empuje": "Empuje", "arrastre": "Arrastre", "en_passant": "Al paso", "promote": "Corona",
                "castle": "Enroque"}
 
@@ -228,8 +269,8 @@ class SharedPosition:
     piece_urls: dict[str, tuple[str, ...]] = field(default_factory=lambda: PIECE_URLS)
 
 
-MODES = ["👥 Dos jugadores en este dispositivo", "🔗 Online: invitar a un amigo", "🌐 Online: partida abierta",
-         "🤖 Contra el bot"]
+MODES = ["Dos jugadores en este dispositivo", "Online: invitar a un amigo", "Online: partida abierta",
+         "Contra el bot"]
 
 REGLAS = """
 **Ajedrez Guerrero** · Reglamento de David Fano Ramos
@@ -272,10 +313,10 @@ def put_header():
 
 
 def put_footer():
-    put_collapse("📜 Reglas", put_markdown(REGLAS))
+    put_collapse("Reglas", put_markdown(REGLAS))
     source = f"[Código fuente]({REPO_URL}) · " if REPO_URL else ""
     # Los creditos quedan disponibles (lo exigen las licencias AGPL y CC BY-SA) pero plegados.
-    put_collapse("ℹ️ Créditos", put_markdown(
+    put_collapse("Créditos", put_markdown(
         f"{source}Basado en [ChessMaker](https://github.com/WolfDWyc/ChessMaker) (AGPL-3.0). "
         "Piezas clásicas: Colin M.L. Burnett (CC BY-SA 3.0). Reglamento: David Fano Ramos."
     )).style("font-size:.85em; opacity:.75;")
@@ -475,16 +516,16 @@ def on_after_turn_change(event: AfterTurnChangeEvent):
 
 def on_game_end(event: AfterGameEndEvent):
     texto = event.result
-    icono = "🤝" if texto.startswith("Tablas") else "🏆"
+    icono = svg("balanza") if texto.startswith("Tablas") else svg("trofeo")
     popup("Fin de la partida", [
         put_html(f'<div class="fin"><div class="fin-icono">{icono}</div><div class="fin-texto">{texto}</div></div>'),
-        put_buttons([{"label": "🔄 Nueva partida", "value": "nueva", "color": "warning"},
-                     {"label": "🏠 Volver al inicio", "value": "inicio", "color": "dark"}],
-                    onclick=ir_a).style("display:flex; gap:10px; justify-content:center;"),
+        put_scope("fin-botones", [put_buttons([{"label": "Nueva partida", "value": "nueva", "color": "warning"},
+                                               {"label": "Volver al inicio", "value": "inicio", "color": "dark"}],
+                                              onclick=ir_a)]),
     ])
     with use_scope("acciones", clear=True):
-        put_buttons([{"label": "🔄 Nueva partida", "value": "nueva", "color": "warning"},
-                     {"label": "🏠 Volver al inicio", "value": "inicio", "color": "dark"}], onclick=ir_a)
+        put_buttons([{"label": "Nueva partida", "value": "nueva", "color": "warning"},
+                     {"label": "Volver al inicio", "value": "inicio", "color": "dark"}], onclick=ir_a)
 
 
 def ir_a(destino: str):
@@ -512,8 +553,8 @@ def terminar(game: Game, texto: str):
 
 def put_acciones():
     with use_scope("acciones", clear=True):
-        put_buttons([{"label": "🤝 Ofrecer tablas", "value": "tablas", "color": "secondary"},
-                     {"label": "🏳️ Rendirse", "value": "rendirse", "color": "danger"}], onclick=accion)
+        put_buttons([{"label": "Ofrecer tablas", "value": "tablas", "color": "secondary"},
+                     {"label": "Rendirse", "value": "rendirse", "color": "danger"}], onclick=accion)
 
 
 def mi_bando():
@@ -538,10 +579,10 @@ def accion(cual: str):
         return
     if cual == "rendirse":
         popup("¿Rendirse?", [
-            put_html(f'<div class="fin"><div class="fin-icono">🏳️</div><div class="fin-texto">'
+            put_html(f'<div class="fin"><div class="fin-icono">{svg("bandera")}</div><div class="fin-texto">'
                      f'¿Seguro que las {nombre_color(mi_bando())} se rinden?</div></div>'),
             put_buttons([{"label": "Sí, rendirse", "value": "si", "color": "danger"},
-                         {"label": "Seguir jugando", "value": "no", "color": "secondary"}],
+                         {"label": "Seguir jugando", "value": "no", "color": "light"}],
                         onclick=confirmar_rendicion).style("display:flex; gap:10px; justify-content:center;"),
         ])
     else:
@@ -567,14 +608,14 @@ def ofrecer_tablas():
         if puntaje_bot <= -200:
             terminar(game, "Tablas por acuerdo: el bot aceptó")
         else:
-            toast("🤖 El bot rechazó las tablas. ¡A seguir jugando!", position="top", duration=3)
+            toast("El bot rechazó las tablas. ¡A seguir jugando!", position="top", duration=3)
         return
     if not session_data.player:
         popup("¿Tablas?", [
-            put_html('<div class="fin"><div class="fin-icono">🤝</div><div class="fin-texto">'
+            put_html(f'<div class="fin"><div class="fin-icono">{svg("balanza")}</div><div class="fin-texto">'
                      '¿Los dos jugadores aceptan las tablas?</div></div>'),
             put_buttons([{"label": "Sí, tablas", "value": "si", "color": "warning"},
-                         {"label": "Seguir jugando", "value": "no", "color": "secondary"}],
+                         {"label": "Seguir jugando", "value": "no", "color": "light"}],
                         onclick=lambda r: (close_popup(), r == "si" and terminar(session_data.game, "Tablas por acuerdo")))
             .style("display:flex; gap:10px; justify-content:center;"),
         ])
@@ -588,7 +629,7 @@ def mostrar_oferta_tablas(oferente: str):
         return
     quien = "Blancas" if oferente == "white" else "Negras"
     popup("Oferta de tablas", [
-        put_html(f'<div class="fin"><div class="fin-icono">🤝</div><div class="fin-texto">'
+        put_html(f'<div class="fin"><div class="fin-icono">{svg("balanza")}</div><div class="fin-texto">'
                  f'Las {quien} te ofrecen tablas</div></div>'),
         put_buttons([{"label": "Aceptar", "value": "si", "color": "warning"},
                      {"label": "Rechazar", "value": "no", "color": "secondary"}],
@@ -691,7 +732,7 @@ def join_game(game_id: str):
         for_all_game_sessions(quitar_espera)()
 
 
-ESPERA_HTML = ('<div class="espera">⏳ En espera de oponente'
+ESPERA_HTML = ('<div class="espera"><span class="espera-pieza"></span>En espera de oponente'
                '<span class="dots"><span>.</span><span>.</span><span>.</span></span></div>')
 
 
@@ -781,7 +822,7 @@ def new_game(game_factory: Callable[..., Game], options: list[str], mode: str, p
     if mode in (MODES[1], MODES[2]):
         put_scope("espera", content=[put_html(ESPERA_HTML)])
     if bot_player is not None:
-        put_html(f'<div class="bot-info">🤖 Jugando contra el bot · nivel <b>{nivel}</b></div>')
+        put_html(f'<div class="bot-info"><span class="ic">{svg("bot")}</span>Jugando contra el bot · nivel <b>{nivel}</b></div>')
 
     initialize_board()
     put_acciones()
@@ -852,11 +893,11 @@ def start_pywebio_chess_server(
             radio("Modo de juego", MODES, name="mode", value=MODES[0]),
             select("Nivel del bot", NIVELES, name="nivel", value="600",
                    help_text="Elo aproximado. \"Guerrero\" es el nivel máximo."),
-            radio("Juegas con", ["♔ Blancas", "♚ Negras"], name="color", value="♔ Blancas", inline=True),
+            radio("Juegas con", ["Blancas", "Negras"], name="color", value="Blancas", inline=True),
         ]
         if public_games:
             campos.append(actions("Partidas abiertas", [
-                {"label": "⚔️ Unirse a partida abierta", "value": game_id}
+                {"label": "Unirse a partida abierta", "value": game_id}
                 for game_id, (_, public_game) in public_games.items()
             ], name="public_games"))
         campos.append(actions("", [{"label": "Jugar", "value": "create"}], name="action"))
