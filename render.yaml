@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: ajedrez-guerrero
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python app.py
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: REPO_URL
+        value: https://github.com/opowinplay1/ajedrez-guerrero
