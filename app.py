@@ -8,7 +8,7 @@ from uuid import uuid4
 from pywebio import start_server, config
 from pywebio.input import input_group, actions, checkbox, radio
 from pywebio.io_ctrl import Output
-from pywebio.output import put_collapse, put_html, put_text, put_table, put_markdown, put_button, use_scope, clear, put_scope, popup, \
+from pywebio.output import put_collapse, put_html, put_text, remove, put_table, put_markdown, put_button, use_scope, clear, put_scope, popup, \
     close_popup, toast, put_error
 from pywebio.session import local as session_data, ThreadBasedSession, run_js
 from pywebio_battery import get_query
@@ -31,6 +31,12 @@ from chessmaker.events import EventPriority
 
 CSS = """
 :root {--sq: min(70px, 10.5vw);}
+.espera {text-align:center; font-weight:600; font-size:1.1em; padding:10px; margin:6px 0 10px;
+         background:#fff4e5; border:1px solid #f0c27b; border-radius:8px;}
+.espera .dots span {display:inline-block; animation: parpadeo 1.4s infinite both; font-size:1.5em; line-height:0.5;}
+.espera .dots span:nth-child(2) {animation-delay:.2s;}
+.espera .dots span:nth-child(3) {animation-delay:.4s;}
+@keyframes parpadeo {0% {opacity:.15;} 20% {opacity:1;} 100% {opacity:.15;}}
 .pywebio {padding-top: 0} .markdown-body table {display:table; width:250px; margin:10px auto;}
 .markdown-body table th {padding:0;}
 .markdown-body p {margin:0;}
@@ -239,7 +245,7 @@ def on_piece_click(position: Position):
         if session_data.player != current_player:
             return
         if len(client_games[session_data.game_id].sessions) < 2:
-            toast("Esperando que se una el otro jugador...", position="top", duration=3)
+            toast("En espera de oponente...", position="top", duration=3)
             return
 
     show_move_options(position)
@@ -380,6 +386,22 @@ def join_game(game_id: str):
     initialize_board()
     put_footer()
 
+    if len(client_games[game_id].sessions) >= 2:
+        for_all_game_sessions(quitar_espera)()
+
+
+ESPERA_HTML = ('<div class="espera">⏳ En espera de oponente'
+               '<span class="dots"><span>.</span><span>.</span><span>.</span></span></div>')
+
+
+def quitar_espera():
+    try:
+        remove("espera")
+    except Exception:
+        return
+    if session_data.own_game:
+        toast("¡Tu oponente se unió! Empieza la partida", position="top", duration=4, color="success")
+
 
 def new_game(game_factory: Callable[..., Game], options: list[str], mode: str, piece_urls: dict[str, tuple[str, ...]]):
     game: Game = game_factory(**{option: True for option in options})
@@ -413,6 +435,8 @@ def new_game(game_factory: Callable[..., Game], options: list[str], mode: str, p
         buttons.append(put_button("Copiar enlace de invitación", onclick=invite))
     if buttons:
         put_scope("buttons", content=buttons).style("display: flex; justify-content: start; gap: 5px")
+    if mode != MODES[0]:
+        put_scope("espera", content=[put_html(ESPERA_HTML)])
 
     initialize_board()
     put_footer()
