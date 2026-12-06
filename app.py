@@ -31,7 +31,8 @@ from piezas import PIEZAS
 from iconos import svg, css_icono
 from tablero_js import JS as TABLERO_JS
 import threading
-from bot import NIVELES
+from bot import NIVELES, legales_de_tablero, en_jaque, opcion_rapida, desde_chessmaker
+import json
 from chessmaker.events import EventPriority
 
 CSS = """
@@ -161,6 +162,22 @@ footer {display: none !important;}
 .ag-sel {box-shadow: inset 0 0 0 999px rgba(110, 190, 80, .5);}
 #pywebio-scope-board [id$="-move-option"] button:hover {box-shadow: inset 0 0 0 4px rgba(255,255,255,.55) !important;}
 
+
+/* Pistas de jugada y movimiento instantaneo */
+#pywebio-scope-board td > div[id^="pywebio-scope-"] {position: relative;}
+.ag-hint, .ag-optimista {position: absolute; inset: 0; pointer-events: none;}
+.ag-punto {background: radial-gradient(circle, rgba(20,15,10,.3) 24%, transparent 25.5%);}
+.ag-anillo {background: radial-gradient(circle, transparent 62%, rgba(20,15,10,.32) 63%);}
+.ag-hint[data-etq]::after {content: attr(data-etq); position: absolute; bottom: 2px; left: 0; right: 0; text-align: center;
+  font-size: 10px; font-weight: 800; color: #2f2418; text-shadow: 0 0 3px #fff, 0 0 3px #fff;}
+.ag-optimista {background-size: 100%; background-repeat: no-repeat; background-position: center;}
+#pywebio-scope-board button {width: var(--sq); height: var(--sq); padding: 0; border: none; border-radius: 0; display: block;}
+#pywebio-scope-acciones {flex-wrap: wrap; gap: 10px;}
+.btn-sonido {display:inline-flex; align-items:center; gap:.45em; border:none; border-radius:12px; padding:10px 16px; font-weight:700;
+  color:#f6e7c8; background: rgba(255,255,255,.08); border:1px solid rgba(240,194,123,.35); box-shadow:0 4px 12px rgba(0,0,0,.15);}
+.btn-sonido.apagado {opacity:.65;}
+.btn-sonido:hover {color:#fff;}
+
 /* Pantalla de carga */
 #splash {
   position: fixed; inset: 0; z-index: 99999; display: flex; flex-direction: column;
@@ -237,12 +254,14 @@ CSS += "\n".join([
     css_icono('#pywebio-scope-acciones .btn-warning::before, #pywebio-scope-fin-botones .btn-warning::before', "reiniciar"),
     css_icono('#pywebio-scope-acciones .btn-dark::before, #pywebio-scope-fin-botones .btn-dark::before', "casa"),
     css_icono('#input-container button[name="public_games"]::before', "espadas"),
+    css_icono('.btn-sonido .ag-ico-sonido::before', "sonido"),
+    css_icono('.btn-sonido.apagado .ag-ico-sonido::before', "silencio"),
     _imagen_css('.espera-pieza::before', PIECE_URLS["Guerrero"][0], "1.3em"),
     """
 #input-container .form-check-label .form-check-input {order:-2;}
 #input-container .form-check-label::before {order:-1; color:#b88a3e;}
 #input-container .form-check:has(input:checked) .form-check-label::before {color:#7a5524;}
-#pywebio-scope-acciones .btn, #pywebio-scope-fin-botones .btn, .modal .btn, #input-container button[name="public_games"] {
+#pywebio-scope-acciones .btn, #pywebio-scope-fin-botones .btn, .modal .btn, .ag-ico-sonido, #input-container button[name="public_games"] {
   display:inline-flex; align-items:center; justify-content:center; gap:.5em;}
 #pywebio-scope-fin-botones > div {display:flex; gap:10px; justify-content:center; flex-wrap:wrap;}
 .btn-light {background:#f3ece0 !important; color:#4a3622 !important;}
@@ -365,7 +384,7 @@ def clear_move_options():
             position = move_option.position
             clear(str(position))
             with use_scope(str(position), clear=True):
-                put_scope(str(uuid4()), square_content(board[position]))
+                put_scope(str(uuid4()), square_content(board[position], position))
         session_data.shown_move_options = None
         session_data.clicked_position = None
     run_js("AG.marcar('ag-sel', [])")
@@ -455,6 +474,77 @@ def show_move_options(position: Position):
     run_js(f"AG.marcar('ag-sel', [[{position.x}, {position.y}]])")
 
 
+# ---------------------------------------------------------------- jugadas rapidas
+def turno_mio() -> bool:
+    game = session_data.game
+    if game is None or game.result is not None:
+        return False
+    if not session_data.player:  # mismo dispositivo
+        return True
+    if game.board.current_player != session_data.player:
+        return False
+    return bool(session_data.vs_bot) or len(client_games[session_data.game_id].sessions) >= 2
+
+
+def enviar_legales():
+    mapa_js, mapa = {}, {}
+    if turno_mio():
+        _, jugadas = legales_de_tablero(session_data.game.board)
+        for j in jugadas:
+            a, d = j[0], j[1]
+            origen = (a % 8, a // 8)
+            mapa.setdefault(origen, []).append(j)
+            mapa_js.setdefault(f"{origen[0]},{origen[1]}", []).append([d % 8, d // 8, j[2], j[3]])
+    session_data.legales = mapa
+    session_data.sel = None
+    run_js(f"AG.setLegales({json.dumps(mapa_js)})")
+
+
+def on_square_click(position: Position):
+    if position is None or not turno_mio():
+        return
+    legales = session_data.legales or {}
+    destino = (position.x, position.y)
+    sel = session_data.sel
+    if sel is not None:
+        jugadas = [j for j in legales.get(sel, []) if j[1] == destino[1] * 8 + destino[0]]
+        if jugadas:
+            session_data.sel = None
+            if len(jugadas) == 1:
+                ejecutar_jugada(jugadas[0])
+            else:
+                elegir_coronacion(jugadas)
+            return
+    if destino in legales and destino != sel:
+        session_data.sel = destino
+    else:
+        session_data.sel = None
+
+
+def ejecutar_jugada(jugada):
+    game = session_data.game
+    if game.result is not None:
+        return
+    pieza, opcion = opcion_rapida(game.board, jugada)
+    if opcion is not None:
+        pieza.move(opcion)
+
+
+def elegir_coronacion(jugadas):
+    nombres = {"Q": "Dama", "R": "Torre", "B": "Alfil", "N": "Caballo"}
+
+    def elegir(jugada):
+        close_popup()
+        ejecutar_jugada(jugada)
+
+    popup("Coronar", [
+        put_html('<div class="fin"><div class="fin-texto">¿En qué pieza se convierte?</div></div>'),
+        put_scope("coronar-botones", [put_buttons(
+            [{"label": nombres[j[3]], "value": i, "color": "warning"} for i, j in enumerate(jugadas)],
+            onclick=lambda i: elegir(jugadas[i]))]),
+    ], closable=False)
+
+
 def on_piece_click(position: Position):
     board: Board = session_data.game.board
     if session_data.game.result is not None:
@@ -478,21 +568,20 @@ def on_piece_click(position: Position):
 
 
 @use_scope("board")
-def square_content(square: Square):
-    content = put_text(" ")
-    content.style("white-space: nowrap;")
+def square_content(square: Square, position: Position = None):
     if square is None:
+        content = put_text(" ")
         content = content.style("background-color: #ffffff")
         content = content.style("width:var(--sq)")
         content = content.style("height:var(--sq)")
-    else:
-        piece = square.piece
-        if piece is not None:
-            content = put_button("", color="transparent", onclick=lambda: on_piece_click(piece.position))
-            content.style("white-space: nowrap;")
-            content.style(f"background-image: url({get_piece_url(piece)});")
-            content.style("background-size: 100%;")
-
+        return content
+    piece = square.piece
+    pos = position if position is not None else (piece.position if piece is not None else None)
+    content = put_button("", color="transparent", onclick=lambda: on_square_click(pos))
+    content.style("white-space: nowrap;")
+    if piece is not None:
+        content.style(f"background-image: url({get_piece_url(piece)});")
+        content.style("background-size: 100%;")
     return content
 
 
@@ -519,7 +608,7 @@ def on_after_move(event: AfterMoveEvent):
         if piece != last_piece:
             clear(str(position))
             with use_scope(str(position), clear=True):
-                put_scope(str(uuid4()), square_content(board[position]))
+                put_scope(str(uuid4()), square_content(board[position], position))
 
     session_data.last_board_pieces = board_pieces
     antes = {pid: pos for pos, pid in last_board_pieces.items() if pid not in (None, str(id(None)))}
@@ -528,21 +617,29 @@ def on_after_move(event: AfterMoveEvent):
             if pid in antes and antes[pid] != pos]
     cambiadas = [[p.x, p.y] for p in board_pieces if board_pieces[p] != last_board_pieces.get(p)]
     run_js(f"AG.marcar('ag-ultima', {cambiadas}); AG.animar({movs});")
-    mover = "Blancas" if event.piece.player.name == "white" else "Negras"
-    en_jaque = any(isinstance(p, King) and p.player != event.piece.player and p.is_attacked()
-                   for p in board.get_pieces())
-    if en_jaque:
+    estado = desde_chessmaker(board)
+    hay_jaque = en_jaque(estado)
+    captura = len([v for v in board_pieces.values() if v not in (None, str(id(None)))]) < \
+        len([v for v in last_board_pieces.values() if v not in (None, str(id(None)))])
+    extra = getattr(event, "move_option", None)
+    extra = extra.extra if extra is not None else {}
+    tipo = "jaque" if hay_jaque else "captura" if captura else \
+        "especial" if any(k in extra for k in ("empuje", "arrastre", "castle")) else "mover"
+    if session_data.game.result is None or not session_data.game.result.startswith("¡Jaque mate"):
+        run_js(f"AG.sonido('{tipo}', true)")
+    if hay_jaque:
         toast("¡Jaque!", position="top", duration=2, color="error")
 
 
 def on_after_turn_change(event: AfterTurnChangeEvent):
-    # TODO: What if the second turn is the same player?
     if session_data.player is None and not session_data.own_game:
         session_data.player = event.player
+    enviar_legales()
 
 
 def on_game_end(event: AfterGameEndEvent):
     texto = event.result
+    run_js("AG.setLegales({}); AG.deseleccionar(); AG.sonido('" + ("tablas" if texto.startswith("Tablas") else "mate") + "')")
     icono = svg("balanza") if texto.startswith("Tablas") else svg("trofeo")
     popup("Fin de la partida", [
         put_html(f'<div class="fin"><div class="fin-icono">{icono}</div><div class="fin-texto">{texto}</div></div>'),
@@ -578,10 +675,16 @@ def terminar(game: Game, texto: str):
     game.publish(AfterGameEndEvent(game, texto))
 
 
+BOTON_SONIDO = ('<button type="button" class="btn btn-sonido" onclick="AG.alternarSonido(this)">'
+                '<i class="ag-ico-sonido"></i><span>Sonido</span></button>')
+
+
 def put_acciones():
     with use_scope("acciones", clear=True):
         put_buttons([{"label": "Ofrecer tablas", "value": "tablas", "color": "secondary"},
                      {"label": "Rendirse", "value": "rendirse", "color": "danger"}], onclick=accion)
+        put_html(BOTON_SONIDO)
+    run_js("AG.pintarBotonSonido()")
 
 
 def mi_bando():
@@ -711,7 +814,7 @@ def initialize_board():
                 position = Position(x, y)
                 square = board[position]
 
-                scope = put_scope(str(position), content=square_content(square))
+                scope = put_scope(str(position), content=square_content(square, position))
 
                 if square is not None:
                     if (position[0] + position[1]) % 2 == 0:
@@ -736,6 +839,7 @@ def initialize_board():
         put_table(grid).style("text-align: center")
 
     session_data.last_board_pieces = get_board_strings(board)
+    enviar_legales()
 
 
 def join_game(game_id: str):
@@ -770,6 +874,7 @@ def quitar_espera():
         return
     if session_data.own_game:
         toast("¡Tu oponente se unió! Empieza la partida", position="top", duration=4, color="success")
+    enviar_legales()
 
 
 def bot_pensando():
@@ -782,13 +887,13 @@ def mover_bot(game: Game, nivel: str, aviso):
         aviso()
         tablero = game.board
         if game.result is None:
-            from bot import desde_chessmaker, elegir_jugada, opcion_chessmaker
+            from bot import elegir_jugada
             jugada = elegir_jugada(desde_chessmaker(tablero), nivel)
-            espera = 0.6 - (time.time() - inicio)
+            espera = 0.35 - (time.time() - inicio)
             if espera > 0:
                 time.sleep(espera)
             if jugada is not None and game.result is None:
-                pieza, opcion = opcion_chessmaker(tablero, jugada)
+                pieza, opcion = opcion_rapida(tablero, jugada)
                 if opcion is not None:
                     pieza.move(opcion)
     except Exception as error:  # el bot nunca debe botar la pagina

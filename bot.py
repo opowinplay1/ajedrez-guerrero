@@ -390,7 +390,7 @@ NIVELES = [str(n) for n in range(100, 1300, 100)] + ["Guerrero"]
 
 def _config(nivel):
     if nivel == "Guerrero":
-        return dict(azar=0.0, prof_max=6, tiempo=4.0, ruido=0)
+        return dict(azar=0.0, prof_max=6, tiempo=2.5, ruido=0)
     n = int(nivel)
     azar = max(0.0, 0.85 - n / 1300)          # 100 -> 0.77, 600 -> 0.39, 1200 -> 0.0
     prof = 1 if n <= 400 else 2 if n <= 900 else 3
@@ -455,28 +455,59 @@ def desde_chessmaker(board):
     return Estado(b, turno, enroques, ep)
 
 
-def opcion_chessmaker(board, jugada):
-    """Devuelve (pieza, MoveOption) de ChessMaker que corresponde a la jugada del motor."""
-    from chessmaker.chess.base.position import Position
+def _elegir_opcion(opciones, jugada):
     a, d, tipo, corona = jugada
-    pieza = board[Position(a % 8, a // 8)].piece
-    destino = Position(d % 8, d // 8)
-    for o in pieza.get_move_options():
-        if o.position != destino:
+    for o in opciones:
+        if o.position.y * 8 + o.position.x != d:
             continue
         extra = o.extra
         if tipo in ("empuje", "arrastre"):
             if tipo in extra:
-                return pieza, o
+                return o
             continue
         if "empuje" in extra or "arrastre" in extra:
             continue
         if corona:
             if extra.get("promote") == NOMBRE_CORONA[corona]:
-                return pieza, o
+                return o
             continue
-        return pieza, o
-    return pieza, None
+        return o
+    return None
+
+
+def opcion_chessmaker(board, jugada):
+    """(pieza, MoveOption) de ChessMaker para la jugada del motor (con el filtro de legalidad de ChessMaker)."""
+    from chessmaker.chess.base.position import Position
+    a = jugada[0]
+    pieza = board[Position(a % 8, a // 8)].piece
+    return pieza, _elegir_opcion(pieza.get_move_options(), jugada)
+
+
+def opcion_rapida(board, jugada):
+    """Igual que opcion_chessmaker pero sin el filtro lento: la legalidad ya la garantiza el motor."""
+    from chessmaker.chess.base.position import Position
+    a = jugada[0]
+    pieza = board[Position(a % 8, a // 8)].piece
+    opcion = _elegir_opcion(pieza._get_move_options(), jugada)
+    if opcion is None:  # respaldo
+        opcion = _elegir_opcion(pieza.get_move_options(), jugada)
+    return pieza, opcion
+
+
+def clave_estado(e):
+    return (tuple(e.b), e.turno, frozenset(e.enroques), e.ep)
+
+
+def legales_de_tablero(board):
+    """(estado, jugadas legales) del tablero de ChessMaker, con cache para no recalcular en el mismo turno."""
+    e = desde_chessmaker(board)
+    k = clave_estado(e)
+    cache = getattr(board, "_ag_cache", None)
+    if cache is not None and cache[0] == k:
+        return e, cache[1]
+    jugadas = jugadas_legales(e)
+    board._ag_cache = (k, jugadas)
+    return e, jugadas
 
 
 def jugar_bot(board, nivel):
@@ -485,7 +516,7 @@ def jugar_bot(board, nivel):
     jugada = elegir_jugada(e, nivel)
     if jugada is None:
         return False
-    pieza, opcion = opcion_chessmaker(board, jugada)
+    pieza, opcion = opcion_rapida(board, jugada)
     if opcion is None:
         # No deberia pasar; por seguridad, jugar cualquier jugada legal de ChessMaker.
         for p in board.get_player_pieces(board.current_player):

@@ -1,4 +1,4 @@
-"""JavaScript del tablero: arrastrar y soltar, animacion de jugadas y resaltados."""
+"""JavaScript del tablero: jugadas instantaneas, arrastrar y soltar, animacion, resaltados y sonidos."""
 
 JS = r"""
 window.AG = (function () {
@@ -8,64 +8,162 @@ window.AG = (function () {
     while (el && el !== document.body) { if (esCelda(el)) return el; el = el.parentElement; }
     return null;
   }
+  const xy = (c) => c.id.split('-').slice(-2).map(Number);
+  const clave = (x, y) => x + ',' + y;
+
+  let legales = {};          // "x,y" -> [[tx, ty, tipo, corona], ...]
+  let sel = null;            // [x, y] seleccionada
+  let ultimoLocal = 0;       // momento de la ultima jugada hecha en esta pantalla
+  let pasar = false;         // deja pasar un click programado sin procesarlo
+  let suprimir = false;
+
   function imagenDe(c) {
-    // elemento que dibuja la pieza (el boton o su contenedor, segun como lo pinte la pagina)
     if (!c) return null;
-    for (const el of [c.querySelector('button'), ...c.querySelectorAll('div')]) {
-      if (!el) continue;
+    for (const el of c.querySelectorAll('button, div')) {
+      if (el.classList.contains('ag-hint') || el.classList.contains('ag-optimista')) continue;
       const bg = getComputedStyle(el).backgroundImage;
-      if (bg && bg.indexOf('url(') >= 0) return el;
+      if (bg && bg.indexOf('url(') >= 0 && el.style.visibility !== 'hidden') return el;
     }
     return null;
   }
-  function botonPieza(c) {
-    if (!c || !imagenDe(c)) return null;
-    return c.querySelector('button');
-  }
-  let ultimoArrastre = 0;
+  const boton = (c) => c && c.querySelector('button');
 
   function marcar(clase, celdas) {
     document.querySelectorAll('.' + clase).forEach(e => e.classList.remove(clase));
     celdas.forEach(([x, y]) => { const c = celda(x, y); if (c) c.classList.add(clase); });
   }
 
-  function animar(movs) {
-    if (Date.now() - ultimoArrastre < 1500) return;  // si la jugada se hizo arrastrando, no repetirla
-    movs.forEach(([fx, fy, tx, ty]) => {
-      const a = celda(fx, fy), b = celda(tx, ty);
-      if (!a || !b) return;
-      const btn = imagenDe(b);
-      if (!btn) return;
-      const bg = getComputedStyle(btn).backgroundImage.split('), ')[0].replace(/\)?$/, ')');
-      const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
-      const g = document.createElement('div');
-      g.style.cssText = 'position:fixed;left:' + ra.left + 'px;top:' + ra.top + 'px;width:' + rb.width + 'px;height:' + rb.height +
-        'px;background:' + bg + ' center/100% no-repeat;z-index:9999;pointer-events:none;transition:transform .2s cubic-bezier(.2,.8,.2,1);';
-      document.body.appendChild(g);
-      btn.style.visibility = 'hidden';
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        g.style.transform = 'translate(' + (rb.left - ra.left) + 'px,' + (rb.top - ra.top) + 'px)';
-      }));
-      setTimeout(() => { g.remove(); btn.style.visibility = ''; }, 230);
-    });
+  // ---------------------------------------------------------------- sonidos (sintetizados)
+  let ctx = null;
+  let sonidoActivo = true;
+  try { sonidoActivo = localStorage.getItem('ag-sonido') !== 'off'; } catch (e) {}
+  function audio() {
+    if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } }
+    if (ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  }
+  function tono(f, ini, dur, tipo, vol, fFin) {
+    const a = audio(); if (!a) return;
+    const t = a.currentTime + ini;
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = tipo; o.frequency.setValueAtTime(f, t);
+    if (fFin) o.frequency.exponentialRampToValueAtTime(fFin, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
+  }
+  function golpe(ini, f, vol) {            // golpe de madera: ruido filtrado corto
+    const a = audio(); if (!a) return;
+    const t = a.currentTime + ini, n = Math.floor(a.sampleRate * 0.06);
+    const buf = a.createBuffer(1, n, a.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 4);
+    const s = a.createBufferSource(), fil = a.createBiquadFilter(), g = a.createGain();
+    s.buffer = buf; fil.type = 'bandpass'; fil.frequency.value = f; fil.Q.value = 3; g.gain.value = vol;
+    s.connect(fil).connect(g).connect(a.destination); s.start(t);
+  }
+  const SONIDOS = {
+    mover:   () => { golpe(0, 900, 2.2); tono(220, 0, 0.07, 'sine', 0.18, 140); },
+    captura: () => { golpe(0, 1500, 2.8); golpe(0.05, 700, 2.0); tono(330, 0, 0.1, 'triangle', 0.15, 160); },
+    especial:() => { golpe(0, 900, 2.0); tono(520, 0.03, 0.12, 'sine', 0.12, 780); tono(780, 0.12, 0.14, 'sine', 0.1); },
+    jaque:   () => { golpe(0, 1200, 2.2); tono(880, 0.02, 0.16, 'square', 0.07); tono(660, 0.18, 0.22, 'square', 0.07); },
+    mate:    () => { [523, 659, 784, 1046].forEach((f, i) => tono(f, i * 0.14, 0.32, 'triangle', 0.16));
+                     tono(1046, 0.6, 0.7, 'sine', 0.12); },
+    tablas:  () => { tono(587, 0, 0.3, 'sine', 0.13); tono(587, 0.3, 0.45, 'sine', 0.1, 440); },
+  };
+  function sonido(tipo, remoto) {
+    if (!sonidoActivo || !SONIDOS[tipo]) return;
+    if (remoto && (tipo === 'mover' || tipo === 'captura' || tipo === 'especial') && Date.now() - ultimoLocal < 1500) return;
+    try { SONIDOS[tipo](); } catch (e) {}
+  }
+  function alternarSonido(btn) {
+    sonidoActivo = !sonidoActivo;
+    try { localStorage.setItem('ag-sonido', sonidoActivo ? 'on' : 'off'); } catch (e) {}
+    pintarBotonSonido(btn);
+    if (sonidoActivo) sonido('mover');
+  }
+  function pintarBotonSonido(btn) {
+    btn = btn || document.querySelector('.btn-sonido');
+    if (!btn) return;
+    btn.classList.toggle('apagado', !sonidoActivo);
+    btn.querySelector('span').textContent = sonidoActivo ? 'Sonido' : 'Silencio';
   }
 
-  // ---- arrastrar y soltar
-  let d = null, suprimirClick = false;
+  // ---------------------------------------------------------------- jugadas
+  function limpiarPuntos() {
+    document.querySelectorAll('.ag-hint').forEach(e => e.remove());
+    marcar('ag-sel', []);
+  }
+  function deseleccionar() { sel = null; limpiarPuntos(); }
+  function mostrar(x, y) {
+    limpiarPuntos();
+    sel = [x, y];
+    marcar('ag-sel', [[x, y]]);
+    (legales[clave(x, y)] || []).forEach(([tx, ty, tipo]) => {
+      const c = celda(tx, ty); if (!c) return;
+      const h = document.createElement('div');
+      h.className = 'ag-hint ' + (imagenDe(c) ? 'ag-anillo' : 'ag-punto');
+      if (tipo === 'empuje') h.dataset.etq = 'Empuje';
+      if (tipo === 'arrastre') h.dataset.etq = 'Arrastre';
+      c.appendChild(h);
+    });
+  }
+  function jugadaA(tx, ty) {
+    if (!sel) return null;
+    return (legales[clave(sel[0], sel[1])] || []).find(m => m[0] === tx && m[1] === ty) || null;
+  }
+  function optimista(fx, fy, tx, ty, jugada) {
+    const a = celda(fx, fy), b = celda(tx, ty);
+    const ia = imagenDe(a); if (!ia || !b) return;
+    const bg = getComputedStyle(ia).backgroundImage;
+    const ib = imagenDe(b);
+    const tipo = jugada && jugada[2];
+    sonido(tipo === 'empuje' || tipo === 'arrastre' || tipo === 'castle' ? 'especial' : (ib || tipo === 'ep') ? 'captura' : 'mover');
+    ia.style.visibility = 'hidden';
+    if (ib) ib.style.visibility = 'hidden';
+    const o = document.createElement('div');
+    o.className = 'ag-optimista'; o.style.backgroundImage = bg;
+    b.appendChild(o);
+    marcar('ag-ultima', [[fx, fy], [tx, ty]]);
+    ultimoLocal = Date.now();
+    legales = {};
+  }
+  function clickProgramado(c) {
+    const b = boton(c); if (!b) return;
+    pasar = true; b.click(); pasar = false;
+  }
+
+  document.addEventListener('click', (e) => {
+    if (pasar) return;
+    if (suprimir && e.isTrusted) { e.stopPropagation(); e.preventDefault(); suprimir = false; return; }
+    const c = celdaDe(e.target);
+    if (!c || !c.closest('#pywebio-scope-board')) return;
+    const [x, y] = xy(c);
+    const j = jugadaA(x, y);
+    if (j) { const [fx, fy] = sel; deseleccionar(); optimista(fx, fy, x, y, j); return; }   // el click sigue al servidor
+    if (legales[clave(x, y)]) {
+      if (sel && sel[0] === x && sel[1] === y) deseleccionar(); else mostrar(x, y);
+      return;
+    }
+    deseleccionar();
+  }, true);
+
+  // ---------------------------------------------------------------- arrastrar y soltar
+  let d = null;
   document.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     const c = celdaDe(e.target);
     if (!c || !c.closest('#pywebio-scope-board')) return;
-    const btn = botonPieza(c);
-    if (!btn || c.querySelector('[id$="-move-option"]')) return;  // casilla destino, no pieza propia
-    d = { c, btn, img: imagenDe(c), x: e.clientX, y: e.clientY, drag: false, g: null };
+    const [x, y] = xy(c);
+    if (!legales[clave(x, y)]) return;
+    d = { c, x0: x, y0: y, img: imagenDe(c), px: e.clientX, py: e.clientY, drag: false, g: null };
   });
   document.addEventListener('pointermove', (e) => {
     if (!d) return;
     if (!d.drag) {
-      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return;
+      if (Math.hypot(e.clientX - d.px, e.clientY - d.py) < 6) return;
       d.drag = true;
-      if (!d.c.classList.contains('ag-sel')) d.btn.click();  // selecciona la pieza y muestra jugadas
+      if (!(sel && sel[0] === d.x0 && sel[1] === d.y0)) { mostrar(d.x0, d.y0); clickProgramado(d.c); }
       const r = d.c.getBoundingClientRect();
       d.g = document.createElement('div');
       d.g.style.cssText = 'position:fixed;width:' + r.width * 1.15 + 'px;height:' + r.height * 1.15 + 'px;background:' +
@@ -80,29 +178,50 @@ window.AG = (function () {
   }, { passive: false });
   document.addEventListener('pointerup', (e) => {
     if (!d) return;
-    const actual = d; d = null;
-    if (!actual.drag) return;
-    actual.g.remove();
-    actual.img.style.opacity = '';
-    suprimirClick = true; setTimeout(() => suprimirClick = false, 80);
+    const a = d; d = null;
+    if (!a.drag) return;
+    a.g.remove(); a.img.style.opacity = '';
+    suprimir = true; setTimeout(() => suprimir = false, 80);
     const t = celdaDe(document.elementFromPoint(e.clientX, e.clientY));
-    if (!t || t === actual.c) return;
-    let n = 0;
-    const intentar = () => {
-      const b = document.querySelector('#' + t.id + '-move-option button');
-      if (b) { ultimoArrastre = Date.now(); b.click(); }
-      else if (n++ < 30) setTimeout(intentar, 40);
-    };
-    intentar();
+    if (!t) return;
+    const [x, y] = xy(t);
+    const j = jugadaA(x, y);
+    if (!j) return;                          // soltada fuera: queda seleccionada
+    deseleccionar();
+    clickProgramado(t);
+    optimista(a.x0, a.y0, x, y, j);
   });
   document.addEventListener('pointercancel', () => {
     if (d && d.g) { d.g.remove(); d.img.style.opacity = ''; }
     d = null;
   });
-  document.addEventListener('click', (e) => {
-    if (suprimirClick && e.isTrusted) { e.stopPropagation(); e.preventDefault(); suprimirClick = false; }
-  }, true);
 
-  return { marcar, animar };
+  // ---------------------------------------------------------------- llamadas desde el servidor
+  function animar(movs) {
+    if (Date.now() - ultimoLocal < 1500) return;
+    movs.forEach(([fx, fy, tx, ty]) => {
+      const a = celda(fx, fy), b = celda(tx, ty);
+      if (!a || !b) return;
+      const el = imagenDe(b); if (!el) return;
+      const bg = getComputedStyle(el).backgroundImage;
+      const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+      const g = document.createElement('div');
+      g.style.cssText = 'position:fixed;left:' + ra.left + 'px;top:' + ra.top + 'px;width:' + rb.width + 'px;height:' + rb.height +
+        'px;background:' + bg + ' center/100% no-repeat;z-index:9999;pointer-events:none;transition:transform .16s cubic-bezier(.2,.8,.2,1);';
+      document.body.appendChild(g);
+      el.style.visibility = 'hidden';
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        g.style.transform = 'translate(' + (rb.left - ra.left) + 'px,' + (rb.top - ra.top) + 'px)';
+      }));
+      setTimeout(() => { g.remove(); el.style.visibility = ''; }, 190);
+    });
+  }
+  function setLegales(mapa) {
+    legales = mapa || {};
+    if (sel && !legales[clave(sel[0], sel[1])]) deseleccionar();
+  }
+
+  setTimeout(pintarBotonSonido, 500);
+  return { marcar, animar, setLegales, sonido, alternarSonido, pintarBotonSonido, deseleccionar };
 })();
 """

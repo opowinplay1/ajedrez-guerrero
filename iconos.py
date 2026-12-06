@@ -15,6 +15,8 @@ TRAZOS = {
     "casa": '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
     "trofeo": '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4"/>'
               '<path d="M12 13v4M8 20h8M9 17h6"/>',
+    "sonido": '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
+    "silencio": '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>',
     "espadas": '<path d="M4 4l10 10M4 4h3l9 9M20 4L10 14M20 4h-3l-9 9"/><path d="M12 16l-2 2 2 2M12 16l2 2-2 2"/>',
 }
 

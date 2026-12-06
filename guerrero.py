@@ -254,9 +254,16 @@ class ResultadoGuerrero:
         self.ultima_foto = self._foto(board)
 
     def __call__(self, board: Board):
-        resultado = no_kings(board) or checkmate(board) or stalemate(board)
+        resultado = no_kings(board)
         if resultado:
             return _traducir_resultado(resultado)
+        from bot import legales_de_tablero, en_jaque
+        estado, jugadas = legales_de_tablero(board)
+        if not jugadas:
+            if en_jaque(estado):
+                ganador = "Negras" if estado.turno == "w" else "Blancas"
+                return f"¡Jaque mate! Ganan las {ganador}"
+            return "Tablas por ahogado"
 
         foto = self._foto(board)
         if self.ultima_foto is not None and foto != self.ultima_foto:
