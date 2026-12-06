@@ -26,6 +26,7 @@ from pathlib import Path
 
 from chessmaker.chess.pieces import King
 from guerrero import create_game
+from piezas import PIEZAS
 from chessmaker.events import EventPriority
 
 CSS = """
@@ -51,7 +52,7 @@ REPO_URL = os.environ.get("REPO_URL", "")
 
 
 def _data_uri(file_name: str) -> str:
-    data = base64.b64encode((STATIC / file_name).read_bytes()).decode()
+    data = base64.b64encode(PIEZAS[file_name.removesuffix(".svg")].encode()).decode()
     return f"'data:image/svg+xml;base64,{data}'"
 
 

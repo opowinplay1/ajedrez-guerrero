@@ -16,7 +16,7 @@ Versión jugable online del **Ajedrez Guerrero** (reglamento de David Fano Ramos
 |---|---|
 | `guerrero.py` | Las reglas del Guerrero y la posición inicial |
 | `app.py` | La página web, en español |
-| `static/` | Imágenes de las piezas (el Guerrero es un diseño propio) |
+| `piezas.py` | Imágenes de las piezas (SVG) |
 | `test_guerrero.py` | 45 pruebas automáticas de las reglas |
 | `render.yaml` | Configuración para publicar en Render |
 
