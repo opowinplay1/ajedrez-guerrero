@@ -33,6 +33,7 @@ from tablero_js import JS as TABLERO_JS
 import threading
 from bot import NIVELES, legales_de_tablero, en_jaque, opcion_rapida, desde_chessmaker
 import json
+from reloj import Reloj, TIEMPOS, VALORES, ETIQUETAS, texto_corto
 from chessmaker.events import EventPriority
 
 CSS = """
@@ -177,6 +178,21 @@ footer {display: none !important;}
   color:#f6e7c8; background: rgba(255,255,255,.08); border:1px solid rgba(240,194,123,.35); box-shadow:0 4px 12px rgba(0,0,0,.15);}
 .btn-sonido.apagado {opacity:.65;}
 .btn-sonido:hover {color:#fff;}
+
+
+/* Relojes */
+.ag-reloj {display:flex; justify-content:space-between; align-items:center; margin:8px auto; max-width:calc(var(--sq) * 8 + 30px);
+  padding:6px 8px 6px 14px; border-radius:12px; background:rgba(0,0,0,.28); border:1px solid rgba(240,194,123,.18); color:#e9dcc3;}
+.ag-reloj-nombre {display:flex; align-items:center; gap:8px; font-weight:700; font-size:15px;}
+.ag-reloj-nombre i {width:12px; height:12px; border-radius:50%; display:inline-block; border:1px solid rgba(0,0,0,.4);}
+.ag-pieza-w {background:#f4ead7;} .ag-pieza-b {background:#2a211a; border-color:rgba(255,255,255,.35) !important;}
+.ag-reloj-t {font: 800 24px/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace; padding:8px 14px; border-radius:9px;
+  min-width:104px; text-align:right; background:rgba(255,255,255,.07); color:#bfb19a; letter-spacing:.5px;}
+.ag-reloj.activo .ag-reloj-t {background:#f4ead7; color:#1d1712; box-shadow:0 0 0 2px rgba(240,194,123,.55);}
+.ag-reloj.activo .ag-reloj-nombre {color:#fff;}
+.ag-reloj.poco .ag-reloj-t {background:#c0392b; color:#fff;}
+.ag-reloj.activo.poco .ag-reloj-t {animation: ag-latido 1s infinite;}
+@keyframes ag-latido {50% {background:#e74c3c;}}
 
 /* Pantalla de carga */
 #splash {
@@ -635,10 +651,12 @@ def on_after_turn_change(event: AfterTurnChangeEvent):
     if session_data.player is None and not session_data.own_game:
         session_data.player = event.player
     enviar_legales()
+    enviar_reloj()
 
 
 def on_game_end(event: AfterGameEndEvent):
     texto = event.result
+    enviar_reloj()
     run_js("AG.setLegales({}); AG.deseleccionar(); AG.sonido('" + ("tablas" if texto.startswith("Tablas") else "mate") + "')")
     icono = svg("balanza") if texto.startswith("Tablas") else svg("trofeo")
     popup("Fin de la partida", [
@@ -660,6 +678,66 @@ def ir_a(destino: str):
     run_js(f"window.location.href = {url!r};")
 
 
+# ---------------------------------------------------------------- reloj
+def enviar_reloj():
+    reloj = getattr(session_data.game, "reloj", None)
+    if reloj is not None:
+        run_js(f"AG.reloj({json.dumps(reloj.estado())})")
+
+
+def html_reloj(lado: str, nombre: str) -> str:
+    return (f'<div class="ag-reloj" data-lado="{lado}"><span class="ag-reloj-nombre">'
+            f'<i class="ag-pieza-{lado}"></i>{nombre}</span><span class="ag-reloj-t">--:--</span></div>')
+
+
+def nombre_lado(lado: str) -> str:
+    """Nombre a mostrar junto a cada reloj."""
+    jugador = session_data.player
+    color = "Blancas" if lado == "w" else "Negras"
+    if session_data.vs_bot:
+        humano = "w" if jugador.name == "white" else "b"
+        return "Tú" if lado == humano else "Bot"
+    if jugador:  # online
+        mio = "w" if jugador.name == "white" else "b"
+        return "Tú" if lado == mio else "Rival"
+    return color
+
+
+def put_reloj(posicion: str):
+    reloj = getattr(session_data.game, "reloj", None)
+    if reloj is None:
+        return
+    abajo = "w" if session_data.own_game else "b"
+    lado = abajo if posicion == "abajo" else ("b" if abajo == "w" else "w")
+    put_scope(f"reloj-{posicion}", [put_html(html_reloj(lado, nombre_lado(lado)))])
+
+
+def vigilar_reloj(game: Game):
+    """Hilo por partida: termina la partida cuando a alguien se le acaba el tiempo."""
+    reloj = game.reloj
+    inicio = time.time()
+    while game.result is None and not reloj.parado:
+        time.sleep(0.1)
+        if reloj.desde is None:
+            if time.time() - inicio > 3 * 3600:
+                return
+            continue
+        lado = reloj.turno
+        if reloj.restante(lado) <= 0:
+            perdedor = next(p for p in game.board.players if p.name == lado)
+            ganador = rival_de(game, perdedor)
+            if solo_rey(game, ganador):
+                terminar(game, "Tablas: se acabó el tiempo, pero el rival no tiene material para ganar")
+            else:
+                terminar(game, f"Se acabó el tiempo. Ganan las {nombre_color(ganador)}")
+            return
+
+
+def solo_rey(game: Game, jugador) -> bool:
+    piezas = [p for p in game.board.get_pieces() if p.player == jugador and p.name != "King"]
+    return not piezas or (len(piezas) == 1 and piezas[0].name in ("Bishop", "Knight"))
+
+
 def nombre_color(player) -> str:
     return "Blancas" if player.name == "white" else "Negras"
 
@@ -671,6 +749,8 @@ def rival_de(game: Game, player):
 def terminar(game: Game, texto: str):
     if game.result is not None:
         return
+    if getattr(game, "reloj", None) is not None:
+        game.reloj.detener()
     game.result = texto
     game.publish(AfterGameEndEvent(game, texto))
 
@@ -849,13 +929,19 @@ def join_game(game_id: str):
     session_data.game = game
     session_data.game_id = game_id
     session_data.own_game = False
-    session_data.config = {"modo": 1}
+    reloj = getattr(game, "reloj", None)
+    session_data.config = {"modo": 1, "tiempo": reloj.valor if reloj else "0"}
     creador = JUGADOR_CREADOR.get(game_id)
     if creador is not None:
         session_data.player = rival_de(game, creador)
 
     put_header()
+    if reloj is not None:
+        put_html(f'<div class="bot-info"><span class="ic">{svg("reloj")}</span><span>Partida de <b>{texto_corto(reloj.valor)}</b></span></div>')
+    put_reloj("arriba")
     initialize_board()
+    put_reloj("abajo")
+    enviar_reloj()
     put_acciones()
     put_footer()
 
@@ -888,7 +974,12 @@ def mover_bot(game: Game, nivel: str, aviso):
         tablero = game.board
         if game.result is None:
             from bot import elegir_jugada
-            jugada = elegir_jugada(desde_chessmaker(tablero), nivel)
+            limite = None
+            reloj = getattr(game, "reloj", None)
+            if reloj is not None:
+                lado = tablero.current_player.name
+                limite = reloj.restante(lado) / 30 + reloj.inc * 0.6
+            jugada = elegir_jugada(desde_chessmaker(tablero), nivel, limite)
             espera = 0.35 - (time.time() - inicio)
             if espera > 0:
                 time.sleep(espera)
@@ -901,8 +992,9 @@ def mover_bot(game: Game, nivel: str, aviso):
 
 
 def new_game(game_factory: Callable[..., Game], options: list[str], mode: str, piece_urls: dict[str, tuple[str, ...]],
-             nivel: str = "600", color: str = "Blancas"):
+             nivel: str = "600", color: str = "Blancas", tiempo: str = "10+0"):
     game: Game = game_factory(**{option: True for option in options})
+    game.reloj = Reloj(tiempo) if tiempo in VALORES and tiempo != "0" else None
     game_id = str(uuid4())
 
     session_data.game = game
@@ -918,7 +1010,7 @@ def new_game(game_factory: Callable[..., Game], options: list[str], mode: str, p
         public_games[game_id] = (time.time(), client_game)
 
     session_data.own_game = True
-    session_data.config = {"modo": MODES.index(mode), "nivel": nivel, "color": color}
+    session_data.config = {"modo": MODES.index(mode), "nivel": nivel, "color": color, "tiempo": tiempo}
     bot_player = None
     if mode == MODES[3]:
         white, black = game.board.players
@@ -933,6 +1025,20 @@ def new_game(game_factory: Callable[..., Game], options: list[str], mode: str, p
     else:
         session_data.player = ""
 
+    if game.reloj is not None:
+        reloj = game.reloj
+
+        def reloj_turno(event):
+            reloj.cambio_turno(event.player.name)
+            if reloj.desde is not None and not getattr(reloj, "vigilando", False):
+                reloj.vigilando = True
+                threading.Thread(target=vigilar_reloj, args=(game,), daemon=True).start()
+
+        def reloj_fin(event):
+            reloj.detener()
+
+        game.board.subscribe(AfterTurnChangeEvent, reloj_turno, EventPriority.VERY_HIGH)
+        game.subscribe(AfterGameEndEvent, reloj_fin, EventPriority.VERY_HIGH)
     game.board.subscribe(AfterMoveEvent, for_all_game_sessions(on_after_move), EventPriority.VERY_LOW + 1)
     game.board.subscribe(AfterTurnChangeEvent, for_all_game_sessions(on_after_turn_change))
     game.subscribe(AfterGameEndEvent, for_all_game_sessions(on_game_end))
@@ -954,9 +1060,14 @@ def new_game(game_factory: Callable[..., Game], options: list[str], mode: str, p
     if mode in (MODES[1], MODES[2]):
         put_scope("espera", content=[put_html(ESPERA_HTML)])
     if bot_player is not None:
-        put_html(f'<div class="bot-info"><span class="ic">{svg("bot")}</span>Jugando contra el bot · nivel <b>{nivel}</b></div>')
+        put_html(f'<div class="bot-info"><span class="ic">{svg("bot")}</span><span>Contra el bot · nivel <b>{nivel}</b> · {texto_corto(tiempo)}</span></div>')
 
+    if game.reloj is not None and bot_player is None:
+        put_html(f'<div class="bot-info"><span class="ic">{svg("reloj")}</span><span>Partida de <b>{texto_corto(tiempo)}</b></span></div>')
+    put_reloj("arriba")
     initialize_board()
+    put_reloj("abajo")
+    enviar_reloj()
     put_acciones()
     put_footer()
     if bot_player is not None and game.board.current_player == bot_player:
@@ -996,7 +1107,8 @@ def start_pywebio_chess_server(
                 modo = MODES[0]
             nivel = get_query("nivel") if get_query("nivel") in NIVELES else "600"
             color = get_query("color") if get_query("color") in ("Blancas", "Negras") else "Blancas"
-            new_game(game_factory, [], modo, piece_urls, nivel=nivel, color=color)
+            tiempo = get_query("tiempo") if get_query("tiempo") in VALORES else "10+0"
+            new_game(game_factory, [], modo, piece_urls, nivel=nivel, color=color, tiempo=tiempo)
             return
 
         if get_query("game_id"):
@@ -1026,11 +1138,15 @@ def start_pywebio_chess_server(
             radio("Modo de juego", MODES, name="mode", value=MODES[0]),
             select("Nivel del bot", NIVELES, name="nivel", value="600",
                    help_text="Elo aproximado. \"Guerrero\" es el nivel máximo."),
+            select("Tiempo", [{"label": e, "value": v} for v, e in TIEMPOS], name="tiempo", value="10+0",
+                   help_text="Minutos por jugador | segundos que se suman en cada jugada."),
             radio("Juegas con", ["Blancas", "Negras"], name="color", value="Blancas", inline=True),
         ]
         if public_games:
             campos.append(actions("Partidas abiertas", [
-                {"label": "Unirse a partida abierta", "value": game_id}
+                {"label": "Unirse a partida abierta · " + texto_corto(public_game.game.reloj.valor
+                                                                     if getattr(public_game.game, "reloj", None) else "0"),
+                 "value": game_id}
                 for game_id, (_, public_game) in public_games.items()
             ], name="public_games"))
         campos.append(actions("", [{"label": "Jugar", "value": "create"}], name="action"))
@@ -1043,7 +1159,8 @@ def start_pywebio_chess_server(
             return
 
         new_game(game_factory, [], form_result["mode"], piece_urls,
-                 nivel=form_result["nivel"], color=form_result["color"].split(" ")[-1])
+                 nivel=form_result["nivel"], color=form_result["color"].split(" ")[-1],
+                 tiempo=form_result["tiempo"])
 
     start_server(main, port=port, remote_access=remote_access, debug=debug, cdn=False)
 

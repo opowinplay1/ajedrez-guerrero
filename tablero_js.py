@@ -127,6 +127,7 @@ window.AG = (function () {
     marcar('ag-ultima', [[fx, fy], [tx, ty]]);
     ultimoLocal = Date.now();
     legales = {};
+    relojLocal();
   }
   function clickProgramado(c) {
     const b = boton(c); if (!b) return;
@@ -221,7 +222,41 @@ window.AG = (function () {
     if (sel && !legales[clave(sel[0], sel[1])]) deseleccionar();
   }
 
+  // ---------------------------------------------------------------- reloj
+  let rel = null;   // {w, b, turno, corre, t0}
+  function fmt(ms) {
+    ms = Math.max(0, ms);
+    if (ms < 10000) return (Math.floor(ms / 100) / 10).toFixed(1);
+    const s = Math.ceil(ms / 1000), m = Math.floor(s / 60);
+    return m + ':' + String(s % 60).padStart(2, '0');
+  }
+  function valor(lado) {
+    if (!rel) return 0;
+    let v = rel[lado];
+    if (rel.corre && rel.turno === lado) v -= performance.now() - rel.t0;
+    return Math.max(0, v);
+  }
+  function pintarReloj() {
+    if (!rel) return;
+    document.querySelectorAll('.ag-reloj').forEach(el => {
+      const lado = el.dataset.lado, v = valor(lado);
+      el.querySelector('.ag-reloj-t').textContent = fmt(v);
+      el.classList.toggle('activo', rel.corre && rel.turno === lado);
+      el.classList.toggle('poco', v < 20000);
+    });
+  }
+  function reloj(e) { rel = Object.assign({}, e, { t0: performance.now() }); pintarReloj(); }
+  function relojLocal() {             // jugada propia: el reloj cambia al instante, el servidor lo corrige despues
+    if (!rel) return;
+    const lado = rel.turno;
+    if (rel.corre) rel[lado] = valor(lado);
+    rel.turno = lado === 'w' ? 'b' : 'w';
+    rel.corre = true; rel.t0 = performance.now();
+    pintarReloj();
+  }
+  setInterval(pintarReloj, 100);
+
   setTimeout(pintarBotonSonido, 500);
-  return { marcar, animar, setLegales, sonido, alternarSonido, pintarBotonSonido, deseleccionar };
+  return { reloj, marcar, animar, setLegales, sonido, alternarSonido, pintarBotonSonido, deseleccionar };
 })();
 """

@@ -398,7 +398,7 @@ def _config(nivel):
     return dict(azar=azar, prof_max=prof, tiempo=2.0, ruido=ruido)
 
 
-def elegir_jugada(e, nivel):
+def elegir_jugada(e, nivel, limite=None):
     jugadas = jugadas_legales(e)
     if not jugadas:
         return None
@@ -406,7 +406,8 @@ def elegir_jugada(e, nivel):
     if random.random() < cfg["azar"]:
         return random.choice(jugadas)
     jugadas.sort(key=lambda j: _orden(e, j))
-    buscador = Buscador(cfg["tiempo"], cfg["ruido"])
+    tiempo = cfg["tiempo"] if limite is None else max(0.05, min(cfg["tiempo"], limite))
+    buscador = Buscador(tiempo, cfg["ruido"])
     mejor = jugadas[0]
     for prof in range(1, cfg["prof_max"] + 1):
         try:
