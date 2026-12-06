@@ -118,6 +118,38 @@ footer a {color: rgba(255,255,255,0.7);}
 .fin-icono {font-size:3.2em; animation: aparecer .5s ease both;}
 .fin-texto {font-size:1.3em; font-weight:800; color:#2f2418; margin-top:4px;}
 
+
+/* Pantalla de partida: panel oscuro */
+#output-container:has(#pywebio-scope-board) {
+  background: linear-gradient(160deg, rgba(62,45,25,.94), rgba(24,18,11,.96)) !important;
+  border: 1px solid rgba(240,194,123,.35); box-shadow: 0 24px 60px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,235,200,.08);
+}
+#output-container:has(#pywebio-scope-board) h1 {color:#f6e7c8; border-bottom-color: rgba(240,194,123,.25); text-shadow: 0 2px 10px rgba(0,0,0,.6);}
+#output-container:has(#pywebio-scope-board) h1 img {filter: drop-shadow(0 0 6px rgba(255,205,120,.7));}
+#pywebio-scope-board table {background: transparent !important; margin: 0 auto; border-collapse: separate; border-spacing: 0;}
+#pywebio-scope-board th, #pywebio-scope-board td {background: transparent !important; border: none !important; color: #e9d5ad; font-weight: 700;}
+#pywebio-scope-board table tr:not(:first-child) td:not(:first-child) {box-shadow: none;}
+#pywebio-scope-board table {filter: drop-shadow(0 10px 22px rgba(0,0,0,.55));}
+#output-container:has(#pywebio-scope-board) .bot-info {background: rgba(240,194,123,.12); border-color: rgba(240,194,123,.4); color:#f6e7c8;}
+#output-container:has(#pywebio-scope-board) .espera {background: rgba(240,194,123,.15); border-color: rgba(240,194,123,.5); color:#f6e7c8;}
+#output-container:has(#pywebio-scope-board) .card {background: rgba(255,255,255,.05); border: 1px solid rgba(240,194,123,.25); border-radius: 12px; color:#e9d5ad;}
+#output-container:has(#pywebio-scope-board) .card-header {background: transparent; border: none; color:#f6e7c8; font-weight:700;}
+#output-container:has(#pywebio-scope-board) .card .markdown-body, #output-container:has(#pywebio-scope-board) .card p,
+#output-container:has(#pywebio-scope-board) .card li, #output-container:has(#pywebio-scope-board) .card strong {color:#e9d5ad !important;}
+#output-container:has(#pywebio-scope-board) .card a {color:#f0c27b;}
+#output-container:has(#pywebio-scope-board) .card + .card {margin-top: 8px;}
+footer {display: none !important;}
+#pywebio-scope-buttons {justify-content:center !important; margin-bottom:8px;}
+#pywebio-scope-buttons .btn {border:none; border-radius:12px; padding:10px 18px; font-weight:800; color:#2f2418;
+  background:linear-gradient(135deg,#f0c27b,#e0a54c); box-shadow:0 6px 18px rgba(224,165,76,.35);}
+#pywebio-scope-board tr, #pywebio-scope-board tbody {background: transparent !important; border: none !important;}
+#output-container:has(#pywebio-scope-board) details {background: rgba(255,255,255,.05); border: 1px solid rgba(240,194,123,.25);
+  border-radius: 12px; padding: 8px 12px; margin-top: 8px; color:#e9d5ad;}
+#output-container:has(#pywebio-scope-board) summary {color:#f6e7c8; font-weight:700; cursor:pointer;}
+#output-container:has(#pywebio-scope-board) details p, #output-container:has(#pywebio-scope-board) details li,
+#output-container:has(#pywebio-scope-board) details strong, #output-container:has(#pywebio-scope-board) details em {color:#e9d5ad !important;}
+#output-container:has(#pywebio-scope-board) details a {color:#f0c27b;}
+
 /* Pantalla de carga */
 #splash {
   position: fixed; inset: 0; z-index: 99999; display: flex; flex-direction: column;
@@ -240,12 +272,13 @@ def put_header():
 
 
 def put_footer():
-    put_collapse("Reglas", put_markdown(REGLAS))
+    put_collapse("📜 Reglas", put_markdown(REGLAS))
     source = f"[Código fuente]({REPO_URL}) · " if REPO_URL else ""
-    put_markdown(
-        f"<small>{source}Basado en [ChessMaker](https://github.com/WolfDWyc/ChessMaker) (AGPL-3.0) · "
-        "Piezas: Colin M.L. Burnett (CC BY-SA 3.0)</small>"
-    ).style("text-align:center; margin-top:10px")
+    # Los creditos quedan disponibles (lo exigen las licencias AGPL y CC BY-SA) pero plegados.
+    put_collapse("ℹ️ Créditos", put_markdown(
+        f"{source}Basado en [ChessMaker](https://github.com/WolfDWyc/ChessMaker) (AGPL-3.0). "
+        "Piezas clásicas: Colin M.L. Burnett (CC BY-SA 3.0). Reglamento: David Fano Ramos."
+    )).style("font-size:.85em; opacity:.75;")
 
 
 public_games: dict[str, tuple[float, ClientGame]] = {}
