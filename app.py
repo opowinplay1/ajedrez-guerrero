@@ -65,6 +65,7 @@ footer a {color: rgba(255,255,255,0.7);}
 
 
 /* Pantalla de inicio */
+#input-container, #input-cards, #input-container .container {background: transparent !important; box-shadow: none !important;}
 .hero {text-align:center; margin: 22px 0 14px; animation: aparecer .8s ease both;}
 .hero-icono {width:86px; height:86px; margin:0 auto 8px; border-radius:50%; display:flex; align-items:center; justify-content:center;
   background: radial-gradient(circle at 35% 30%, #fff8e6, #e9c98b 70%, #b88a3e); box-shadow: 0 0 0 4px rgba(240,194,123,.35), 0 10px 30px rgba(0,0,0,.5);}
