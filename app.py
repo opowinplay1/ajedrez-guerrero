@@ -6,7 +6,7 @@ from typing import Callable, List, ParamSpec, TypeVar, Optional
 from uuid import uuid4
 
 from pywebio import start_server, config
-from pywebio.input import input_group, actions, checkbox, radio
+from pywebio.input import input_group, actions, checkbox, radio, select
 from pywebio.io_ctrl import Output
 from pywebio.output import put_collapse, put_html, put_text, remove, put_table, put_markdown, put_button, use_scope, clear, put_scope, popup, \
     close_popup, toast, put_error
@@ -27,6 +27,8 @@ from pathlib import Path
 from chessmaker.chess.pieces import King
 from guerrero import create_game
 from piezas import PIEZAS
+import threading
+from bot import NIVELES
 from chessmaker.events import EventPriority
 
 CSS = """
@@ -37,6 +39,56 @@ CSS = """
 .espera .dots span:nth-child(2) {animation-delay:.2s;}
 .espera .dots span:nth-child(3) {animation-delay:.4s;}
 @keyframes parpadeo {0% {opacity:.15;} 20% {opacity:1;} 100% {opacity:.15;}}
+/* Fondo general */
+body {
+  background:
+    radial-gradient(ellipse at top, rgba(255,214,140,0.18), transparent 60%),
+    repeating-conic-gradient(rgba(255,255,255,0.035) 0% 25%, transparent 0% 50%) 0 0 / 120px 120px,
+    linear-gradient(160deg, #1d2b24 0%, #2f2418 55%, #120d08 100%) fixed;
+  min-height: 100vh;
+}
+.container, #output-container {background: transparent;}
+.pywebio {background: transparent;}
+#output-container > *, #input-container .card {position: relative;}
+.markdown-body, .pywebio-scope-ROOT {color: #222;}
+#output-container:has(#pywebio-scope-board) {
+  background: rgba(255,255,255,0.96); border-radius: 16px; padding: 18px 14px 10px;
+  box-shadow: 0 18px 50px rgba(0,0,0,0.45); margin-top: 18px; margin-bottom: 18px;
+}
+img {background: transparent !important; box-shadow: none !important;}
+footer {background: transparent !important;}
+#input-container .card {border-radius: 16px; box-shadow: 0 18px 50px rgba(0,0,0,0.45);}
+footer {color: rgba(255,255,255,0.5);}
+footer a {color: rgba(255,255,255,0.7);}
+.bot-info {text-align:center; margin:4px 0 10px; padding:8px; border-radius:8px; background:#eef6ee; border:1px solid #b9dcb9;}
+
+/* Pantalla de carga */
+#splash {
+  position: fixed; inset: 0; z-index: 99999; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 18px;
+  background:
+    radial-gradient(circle at 50% 40%, rgba(255,200,110,0.35), transparent 55%),
+    repeating-conic-gradient(rgba(255,255,255,0.06) 0% 25%, transparent 0% 50%) 50% 50% / 90px 90px,
+    linear-gradient(160deg, #1b2a22, #3a2a17 60%, #0d0905);
+  animation: splash-fuera .7s ease 2.6s forwards;
+}
+#splash .pieza {
+  width: 150px; height: 150px; filter: drop-shadow(0 0 22px rgba(255,205,120,.85));
+  animation: flotar 2.2s ease-in-out infinite, aparecer .9s ease both;
+}
+#splash h1 {
+  border: none !important; width: 100%; text-align: center; padding: 0 10px;
+  color: #f6e7c8; font-size: clamp(1.6em, 8vw, 2.6em); letter-spacing: 2px; margin: 0; text-transform: uppercase;
+  text-shadow: 0 3px 14px rgba(0,0,0,.7); animation: aparecer 1.1s ease .2s both;
+}
+#splash .sub {color: #d9c39a; letter-spacing: 2px; animation: aparecer 1.1s ease .4s both;}
+#splash .barra {width: 220px; height: 6px; border-radius: 6px; background: rgba(255,255,255,.15); overflow: hidden;}
+#splash .barra div {height: 100%; width: 0; background: linear-gradient(90deg, #f0c27b, #fff1c9); animation: cargar 2.4s ease forwards;}
+@keyframes flotar {0%,100% {transform: translateY(0) rotate(-3deg);} 50% {transform: translateY(-12px) rotate(3deg);}}
+@keyframes aparecer {from {opacity: 0; transform: translateY(14px) scale(.96);} to {opacity: 1;}}
+@keyframes cargar {to {width: 100%;}}
+@keyframes splash-fuera {to {opacity: 0; visibility: hidden; pointer-events: none;}}
+
 .pywebio {padding-top: 0} .markdown-body table {display:table; width:250px; margin:10px auto;}
 .markdown-body table th {padding:0;}
 .markdown-body p {margin:0;}
@@ -88,7 +140,8 @@ class SharedPosition:
     piece_urls: dict[str, tuple[str, ...]] = field(default_factory=lambda: PIECE_URLS)
 
 
-MODES = ["Dos jugadores en este dispositivo", "Online: invitar a un amigo", "Online: partida abierta"]
+MODES = ["Dos jugadores en este dispositivo", "Online: invitar a un amigo", "Online: partida abierta",
+         "Contra el bot"]
 
 REGLAS = """
 **Ajedrez Guerrero** · Reglamento de David Fano Ramos
@@ -101,6 +154,15 @@ Condiciones: solo peones propios, sin capturar, la casilla nueva debe estar libr
 
 Para jugar: toca una pieza y luego la casilla resaltada. Las maniobras aparecen marcadas como *Empuje* o *Arrastre*.
 """
+
+
+def put_splash():
+    icono = PIECE_URLS["Guerrero"][0].strip("'")
+    put_html(
+        f'<div id="splash"><img class="pieza" src="{icono}" alt="Guerrero">'
+        '<h1>Ajedrez Guerrero</h1><div class="sub">Preparando el tablero...</div>'
+        '<div class="barra"><div></div></div></div>'
+    )
 
 
 def put_header():
@@ -244,7 +306,7 @@ def on_piece_click(position: Position):
     if session_data.player != "":
         if session_data.player != current_player:
             return
-        if len(client_games[session_data.game_id].sessions) < 2:
+        if len(client_games[session_data.game_id].sessions) < 2 and not session_data.vs_bot:
             toast("En espera de oponente...", position="top", duration=3)
             return
 
@@ -403,7 +465,31 @@ def quitar_espera():
         toast("¡Tu oponente se unió! Empieza la partida", position="top", duration=4, color="success")
 
 
-def new_game(game_factory: Callable[..., Game], options: list[str], mode: str, piece_urls: dict[str, tuple[str, ...]]):
+def bot_pensando():
+    toast("El bot está pensando...", position="top", duration=1)
+
+
+def mover_bot(game: Game, nivel: str, aviso):
+    inicio = time.time()
+    try:
+        aviso()
+        tablero = game.board
+        if game.result is None:
+            from bot import desde_chessmaker, elegir_jugada, opcion_chessmaker
+            jugada = elegir_jugada(desde_chessmaker(tablero), nivel)
+            espera = 0.6 - (time.time() - inicio)
+            if espera > 0:
+                time.sleep(espera)
+            if jugada is not None and game.result is None:
+                pieza, opcion = opcion_chessmaker(tablero, jugada)
+                if opcion is not None:
+                    pieza.move(opcion)
+    except Exception as error:  # el bot nunca debe botar la pagina
+        print("Error del bot:", repr(error))
+
+
+def new_game(game_factory: Callable[..., Game], options: list[str], mode: str, piece_urls: dict[str, tuple[str, ...]],
+             nivel: str = "600", color: str = "Blancas"):
     game: Game = game_factory(**{option: True for option in options})
     game_id = str(uuid4())
 
@@ -420,7 +506,15 @@ def new_game(game_factory: Callable[..., Game], options: list[str], mode: str, p
         public_games[game_id] = (time.time(), client_game)
 
     session_data.own_game = True
-    if mode != MODES[0]:
+    bot_player = None
+    if mode == MODES[3]:
+        white, black = game.board.players
+        humano, bot_player = (white, black) if color == "Blancas" else (black, white)
+        session_data.player = humano
+        session_data.vs_bot = True
+        # Las negras ven el tablero girado, como en una partida online.
+        session_data.own_game = color == "Blancas"
+    elif mode != MODES[0]:
         session_data.player = game.board.current_player
     else:
         session_data.player = ""
@@ -428,6 +522,14 @@ def new_game(game_factory: Callable[..., Game], options: list[str], mode: str, p
     game.board.subscribe(AfterMoveEvent, for_all_game_sessions(on_after_move), EventPriority.VERY_LOW + 1)
     game.board.subscribe(AfterTurnChangeEvent, for_all_game_sessions(on_after_turn_change))
     game.subscribe(AfterGameEndEvent, for_all_game_sessions(on_game_end))
+    if bot_player is not None:
+        aviso_pensando = for_all_game_sessions(bot_pensando)
+
+        def turno_bot(event):
+            if event.player == bot_player and game.result is None:
+                threading.Thread(target=mover_bot, args=(game, nivel, aviso_pensando), daemon=True).start()
+
+        game.board.subscribe(AfterTurnChangeEvent, turno_bot, EventPriority.VERY_LOW)
 
     put_header()
     buttons = []
@@ -435,11 +537,15 @@ def new_game(game_factory: Callable[..., Game], options: list[str], mode: str, p
         buttons.append(put_button("Copiar enlace de invitación", onclick=invite))
     if buttons:
         put_scope("buttons", content=buttons).style("display: flex; justify-content: start; gap: 5px")
-    if mode != MODES[0]:
+    if mode in (MODES[1], MODES[2]):
         put_scope("espera", content=[put_html(ESPERA_HTML)])
+    if bot_player is not None:
+        put_html(f'<div class="bot-info">🤖 Jugando contra el bot · nivel <b>{nivel}</b></div>')
 
     initialize_board()
     put_footer()
+    if bot_player is not None and game.board.current_player == bot_player:
+        threading.Thread(target=mover_bot, args=(game, nivel, for_all_game_sessions(bot_pensando)), daemon=True).start()
 
 
 def start_pywebio_chess_server(
@@ -459,6 +565,7 @@ def start_pywebio_chess_server(
         css_style=CSS
     )
     def main():
+        put_splash()
         games_to_remove = []
         for game_id, (time_created, game) in public_games.items():
             if time.time() - time_created > 5 * 60:
@@ -490,6 +597,9 @@ def start_pywebio_chess_server(
 
         form_result = input_group("Nueva partida", [
             radio("Modo", MODES, name="mode", value=MODES[0]),
+            select("Nivel del bot (solo para jugar contra el bot)", NIVELES, name="nivel", value="600",
+                   help_text="Elo aproximado. \"Guerrero\" es el nivel máximo."),
+            radio("Juegas con", ["Blancas", "Negras"], name="color", value="Blancas", inline=True),
             actions("Partidas abiertas", [
                 {"label": "Unirse a partida abierta", "value": game_id}
                 for game_id, (_, public_game) in public_games.items()
@@ -504,7 +614,8 @@ def start_pywebio_chess_server(
             join_game(form_result["public_games"])
             return
 
-        new_game(game_factory, [], form_result["mode"], piece_urls)
+        new_game(game_factory, [], form_result["mode"], piece_urls,
+                 nivel=form_result["nivel"], color=form_result["color"])
 
     start_server(main, port=port, remote_access=remote_access, debug=debug, cdn=False)
 

@@ -8,7 +8,9 @@ Versión jugable online del **Ajedrez Guerrero** (reglamento de David Fano Ramos
 - Aviso de "¡Jaque!" en pantalla.
 - Dos Guerreros por bando (b2/g2 y b7/g7) que se mueven, capturan y coronan como peones.
 - Empuje y arrastre laterales con las 9 condiciones del reglamento.
-- Modos: dos jugadores en el mismo dispositivo, invitar a un amigo por enlace, o partida abierta.
+- Modos: dos jugadores en el mismo dispositivo, invitar a un amigo por enlace, partida abierta, o contra el bot.
+- Bot con niveles de 100 a 1200 (Elo aproximado) y nivel máximo "Guerrero" (`bot.py`, validado contra las reglas en `test_bot.py`).
+- Pantalla de carga y aviso animado "En espera de oponente".
 
 ## Archivos
 
