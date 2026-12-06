@@ -29,6 +29,7 @@ from chessmaker.chess.pieces import King
 from guerrero import create_game
 from piezas import PIEZAS
 from iconos import svg, css_icono
+from tablero_js import JS as TABLERO_JS
 import threading
 from bot import NIVELES
 from chessmaker.events import EventPriority
@@ -150,6 +151,15 @@ footer {display: none !important;}
 #output-container:has(#pywebio-scope-board) details p, #output-container:has(#pywebio-scope-board) details li,
 #output-container:has(#pywebio-scope-board) details strong, #output-container:has(#pywebio-scope-board) details em {color:#e9d5ad !important;}
 #output-container:has(#pywebio-scope-board) details a {color:#f0c27b;}
+
+
+/* Movilidad: resaltados y arrastre */
+#pywebio-scope-board td > div {touch-action: none; user-select: none; -webkit-user-select: none;}
+#pywebio-scope-board button {touch-action: none; -webkit-tap-highlight-color: transparent;}
+#pywebio-scope-board button:focus {box-shadow: none !important; outline: none;}
+.ag-ultima {box-shadow: inset 0 0 0 999px rgba(255, 210, 70, .42);}
+.ag-sel {box-shadow: inset 0 0 0 999px rgba(110, 190, 80, .5);}
+#pywebio-scope-board [id$="-move-option"] button:hover {box-shadow: inset 0 0 0 4px rgba(255,255,255,.55) !important;}
 
 /* Pantalla de carga */
 #splash {
@@ -358,6 +368,7 @@ def clear_move_options():
                 put_scope(str(uuid4()), square_content(board[position]))
         session_data.shown_move_options = None
         session_data.clicked_position = None
+    run_js("AG.marcar('ag-sel', [])")
 
 
 def get_piece_url(piece: Piece):
@@ -421,17 +432,27 @@ def show_move_options(position: Position):
 
                 move_option_position_piece = board[move_option_position].piece
                 if move_option_position_piece is not None:
-                    content.style(f"background-image: url({get_piece_url(move_option_position_piece)});")
+                    # captura: anillo alrededor de la pieza rival
+                    content.style(f"background-image: url({get_piece_url(move_option_position_piece)}), "
+                                  "radial-gradient(circle, transparent 62%, rgba(20,15,10,.32) 63%);")
+                else:
+                    # casilla libre: punto al centro
+                    content.style("background-image: radial-gradient(circle, rgba(20,15,10,.3) 24%, transparent 25.5%);")
 
                 content.style("width:var(--sq)")
                 content.style("height:var(--sq)")
                 content.style("background-size: 100%;")
-                content.style("background-color: #3c93f2")  # #4bb543
-                content.style("box-sizing: content-box")
-                content.style("border: 0.5px solid #aaaaaa")
+                content.style("background-repeat: no-repeat; background-position: center;")
+                content.style("background-color: transparent")
+                content.style("border: none; border-radius: 0; padding: 0; box-shadow: none;")
+                content.style("display: flex; align-items: flex-end; justify-content: center;")
+                content.style("font-size: 10px; font-weight: 800; color: #2f2418; line-height: 1.1;")
+                if text:
+                    content.style("text-shadow: 0 0 3px #fff, 0 0 3px #fff;")
 
     session_data.shown_move_options = sorted_move_options
     session_data.clicked_position = position
+    run_js(f"AG.marcar('ag-sel', [[{position.x}, {position.y}]])")
 
 
 def on_piece_click(position: Position):
@@ -501,11 +522,17 @@ def on_after_move(event: AfterMoveEvent):
                 put_scope(str(uuid4()), square_content(board[position]))
 
     session_data.last_board_pieces = board_pieces
+    antes = {pid: pos for pos, pid in last_board_pieces.items() if pid not in (None, str(id(None)))}
+    ahora = {pid: pos for pos, pid in board_pieces.items() if pid not in (None, str(id(None)))}
+    movs = [[antes[pid].x, antes[pid].y, pos.x, pos.y] for pid, pos in ahora.items()
+            if pid in antes and antes[pid] != pos]
+    cambiadas = [[p.x, p.y] for p in board_pieces if board_pieces[p] != last_board_pieces.get(p)]
+    run_js(f"AG.marcar('ag-ultima', {cambiadas}); AG.animar({movs});")
     mover = "Blancas" if event.piece.player.name == "white" else "Negras"
     en_jaque = any(isinstance(p, King) and p.player != event.piece.player and p.is_attacked()
                    for p in board.get_pieces())
-    toast(f"{mover} movieron" + (" · ¡Jaque!" if en_jaque else ""), position="top", duration=2,
-          color="error" if en_jaque else "info")
+    if en_jaque:
+        toast("¡Jaque!", position="top", duration=2, color="error")
 
 
 def on_after_turn_change(event: AfterTurnChangeEvent):
@@ -845,7 +872,8 @@ def start_pywebio_chess_server(
     @config(
         title="Ajedrez Guerrero",
         description="Ajedrez Guerrero: ajedrez con Guerreros que empujan y arrastran peones.",
-        css_style=CSS
+        css_style=CSS,
+        js_code=TABLERO_JS,
     )
     def main():
         put_splash()
