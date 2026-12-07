@@ -11,7 +11,7 @@ from pywebio.io_ctrl import Output
 from pywebio.output import put_collapse, put_html, put_text, remove, put_table, put_markdown, put_button, use_scope, clear, put_scope, popup, \
     close_popup, toast, put_error, put_buttons
 from urllib.parse import urlencode
-from pywebio.session import local as session_data, ThreadBasedSession, run_js
+from pywebio.session import local as session_data, ThreadBasedSession, run_js, register_thread, defer_call, get_current_session
 from pywebio_battery import get_query
 
 from chessmaker.chess.base.board import Board
@@ -194,6 +194,25 @@ footer {display: none !important;}
 .ag-reloj.activo.poco .ag-reloj-t {animation: ag-latido 1s infinite;}
 @keyframes ag-latido {50% {background:#e74c3c;}}
 
+
+/* Jugadores en linea y conexion */
+#pywebio-scope-ag-sync {display:none !important;}
+.ag-online {display:flex; align-items:center; justify-content:center; gap:4px; margin:10px auto 0; font-size:14px; color:#d9c39a;}
+h1 + .ag-online, .ag-online {width:fit-content; padding:4px 12px; border-radius:20px; background:rgba(0,0,0,.25);}
+.ag-online-punto {width:9px; height:9px; border-radius:50%; background:#7a7a7a; margin-right:5px; display:inline-block;}
+.ag-online.hay .ag-online-punto {background:#4cd964; box-shadow:0 0 0 0 rgba(76,217,100,.6); animation: ag-pulso 2s infinite;}
+.ag-online b {color:#fff3d6;}
+@keyframes ag-pulso {70% {box-shadow:0 0 0 7px rgba(76,217,100,0);} 100% {box-shadow:0 0 0 0 rgba(76,217,100,0);}}
+#ag-desconectado {position:fixed; inset:0; z-index:100000; display:none; align-items:center; justify-content:center;
+  background:rgba(10,7,4,.78); backdrop-filter: blur(3px);}
+#ag-desconectado.ver {display:flex;}
+#ag-desconectado .caja {background:#2b2118; border:1px solid rgba(240,194,123,.4); border-radius:16px; padding:24px 22px; max-width:320px;
+  text-align:center; color:#f6e7c8; box-shadow:0 20px 50px rgba(0,0,0,.6);}
+#ag-desconectado .caja b {display:block; font-size:18px; margin-bottom:8px;}
+#ag-desconectado .caja p {color:#d9c39a; font-size:14px; margin:0 0 16px;}
+#ag-desconectado button {border:none; border-radius:12px; padding:10px 18px; font-weight:800; color:#2b1d0e;
+  background:linear-gradient(135deg,#f0c27b,#e0a44a); cursor:pointer;}
+
 /* Pantalla de carga */
 #splash {
   position: fixed; inset: 0; z-index: 99999; display: flex; flex-direction: column;
@@ -339,13 +358,53 @@ def put_splash():
     )
 
 
+# ---------------------------------------------------------------- jugadores en linea y latido
+SESIONES = set()
+SESIONES_LOCK = threading.Lock()
+ONLINE_HTML = ('<div class="ag-online"><span class="ag-online-punto"></span>'
+               '<b class="ag-online-n">0</b>&nbsp;<span class="ag-online-txt">jugadores en línea</span></div>')
+
+
+def contar_online() -> int:
+    """Otras personas conectadas (sin contarte a ti)."""
+    with SESIONES_LOCK:
+        return max(0, len(SESIONES) - 1)
+
+
+def latido(sesion):
+    """Cada pocos segundos manda la cuenta de jugadores en linea; tambien sirve para saber si sigue conectado."""
+    while True:
+        try:
+            if sesion.closed():
+                return
+            run_js(f"AG.online({contar_online()})")
+        except Exception:
+            return
+        time.sleep(4)
+
+
+def registrar_sesion():
+    sesion = get_current_session()
+    with SESIONES_LOCK:
+        SESIONES.add(sesion)
+
+    def salir():
+        with SESIONES_LOCK:
+            SESIONES.discard(sesion)
+    defer_call(salir)
+    hilo = threading.Thread(target=latido, args=(sesion,), daemon=True)
+    register_thread(hilo)
+    hilo.start()
+
+
 def put_hero():
     icono = PIECE_URLS["Guerrero"][1].strip("'")
     put_scope("inicio")
     put_html(scope="inicio", html=
         f'<div class="hero"><div class="hero-icono"><img src="{icono}" alt="Guerrero"></div>'
         '<div class="hero-titulo">Ajedrez Guerrero</div>'
-        '<div class="hero-sub">Ajedrez clásico con Guerreros que empujan y arrastran peones</div></div>'
+        '<div class="hero-sub">Ajedrez clásico con Guerreros que empujan y arrastran peones</div>'
+        + ONLINE_HTML + '</div>'
     )
 
 
@@ -353,7 +412,7 @@ def put_header():
     icono = PIECE_URLS["Guerrero"][0].strip("'")
     put_html(
         f'<h1 style="text-align:center; display:flex; align-items:center; justify-content:center; gap:8px;">'
-        f'<img src="{icono}" alt="Guerrero" style="height:1.4em;">Ajedrez Guerrero</h1>'
+        f'<img src="{icono}" alt="Guerrero" style="height:1.4em;">Ajedrez Guerrero</h1>' + ONLINE_HTML
     )
 
 
@@ -517,7 +576,10 @@ def enviar_legales():
 
 
 def on_square_click(position: Position):
-    if position is None or not turno_mio():
+    if position is None:
+        return
+    if not turno_mio():
+        run_js("if (document.querySelector('.ag-optimista')) AG.pedirSync()")
         return
     legales = session_data.legales or {}
     destino = (position.x, position.y)
@@ -531,6 +593,8 @@ def on_square_click(position: Position):
             else:
                 elegir_coronacion(jugadas)
             return
+    if sel is not None and destino not in legales:
+        run_js("if (document.querySelector('.ag-optimista')) AG.pedirSync()")
     if destino in legales and destino != sel:
         session_data.sel = destino
     else:
@@ -540,10 +604,23 @@ def on_square_click(position: Position):
 def ejecutar_jugada(jugada):
     game = session_data.game
     if game.result is not None:
+        resincronizar()
         return
-    pieza, opcion = opcion_rapida(game.board, jugada)
-    if opcion is not None:
+    try:
+        pieza, opcion = opcion_rapida(game.board, jugada)
+        if opcion is None:
+            raise ValueError("jugada no encontrada")
         pieza.move(opcion)
+    except Exception as error:
+        print("Jugada rechazada:", repr(error))
+        resincronizar()
+
+
+def resincronizar():
+    """Vuelve a dibujar el tablero desde el servidor (por si la pantalla quedo desfasada)."""
+    clear("board")
+    initialize_board()
+    enviar_reloj()
 
 
 def elegir_coronacion(jugadas):
@@ -760,6 +837,7 @@ BOTON_SONIDO = ('<button type="button" class="btn btn-sonido" onclick="AG.altern
 
 
 def put_acciones():
+    put_scope("ag-sync", [put_button("sync", onclick=resincronizar)]).style("display:none")
     with use_scope("acciones", clear=True):
         put_buttons([{"label": "Ofrecer tablas", "value": "tablas", "color": "secondary"},
                      {"label": "Rendirse", "value": "rendirse", "color": "danger"}], onclick=accion)
@@ -1092,6 +1170,7 @@ def start_pywebio_chess_server(
         js_code=TABLERO_JS,
     )
     def main():
+        registrar_sesion()
         if not get_query("p"):
             put_splash()
         games_to_remove = []
@@ -1163,7 +1242,8 @@ def start_pywebio_chess_server(
                  nivel=form_result["nivel"], color=form_result["color"].split(" ")[-1],
                  tiempo=form_result["tiempo"])
 
-    start_server(main, port=port, remote_access=remote_access, debug=debug, cdn=False)
+    start_server(main, port=port, remote_access=remote_access, debug=debug, cdn=False,
+                 reconnect_timeout=45, websocket_ping_interval=15, websocket_ping_timeout=60)
 
 
 if __name__ == "__main__":

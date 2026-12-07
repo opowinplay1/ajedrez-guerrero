@@ -112,25 +112,15 @@ class Guerrero(Pawn):
         candidates = []
         for d in (1, -1):
             # 3.1 Empuje: peon propio al lado (pos+d) pasa a pos+2d, Guerrero ocupa pos+d.
-            if (self._is_own_pawn(pos.offset(d, 0))
-                    and self._is_empty(pos.offset(2 * d, 0))
-                    and self._is_free_or_outside(pos.offset(3 * d, 0))):
+            if self._is_own_pawn(pos.offset(d, 0)) and self._is_empty(pos.offset(2 * d, 0)):
                 candidates.append(MoveOption(pos.offset(d, 0), extra={EMPUJE: "→" if d == 1 else "←"}))
 
             # 3.2 Arrastre: Guerrero va a pos+d, peon que estaba en pos-d pasa a pos.
-            if (self._is_own_pawn(pos.offset(-d, 0))
-                    and self._is_empty(pos.offset(d, 0))
-                    and self._is_free_or_outside(pos.offset(2 * d, 0))):
+            if self._is_own_pawn(pos.offset(-d, 0)) and self._is_empty(pos.offset(d, 0)):
                 candidates.append(MoveOption(pos.offset(d, 0), extra={ARRASTRE: "→" if d == 1 else "←"}))
 
-        if not candidates:
-            return []
-
-        # Condicion 7: no se puede hacer la maniobra si el propio rey esta en jaque.
-        # (La condicion 8, no dejar al rey en jaque, la aplica el rey a todas las jugadas.)
-        for piece in self.board.get_player_pieces(self.player):
-            if isinstance(piece, King) and piece.is_attacked():
-                return []
+        # Basta con que haya espacio. Lo unico que se exige ademas (como a toda jugada)
+        # es no dejar al propio rey en jaque, y eso lo filtra el rey.
         return candidates
 
     # ---------------------------------------------------------------- ejecutar

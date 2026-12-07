@@ -103,11 +103,11 @@ check("Arrastre disponible hacia c4", ("c4", ARRASTRE) in laterals(g, "d4"))
 do(g, "d4", "c4", ARRASTRE)
 check("Arrastre: G en c4, P en d4, e4 vacia", at(g, "c4") == "G" and at(g, "d4") == "P" and at(g, "e4") == ".")
 
-# 4. Restriccion de proximidad horizontal (condicion 5)
+# 4. Basta con que haya espacio: piezas mas alla no bloquean
 g = build({**KINGS, "d4": "G", "e4": "P", "g4": "n"})
-check("Empuje bloqueado si hay pieza rival en g4", ("e4", EMPUJE) not in laterals(g, "d4"))
+check("Empuje permitido aunque haya pieza en g4", ("e4", EMPUJE) in laterals(g, "d4"))
 g = build({**KINGS, "d4": "G", "e4": "P", "b4": "N"})
-check("Arrastre bloqueado si hay pieza propia en b4", ("c4", ARRASTRE) not in laterals(g, "d4"))
+check("Arrastre permitido aunque haya pieza en b4", ("c4", ARRASTRE) in laterals(g, "d4"))
 g = build({**KINGS, "d4": "G", "e4": "P", "g5": "n", "g3": "r", "c5": "b"})
 check("Piezas en diagonal/vertical no bloquean", ("e4", EMPUJE) in laterals(g, "d4")
       and ("c4", ARRASTRE) in laterals(g, "d4"))
@@ -135,9 +135,10 @@ check("Arrastre hacia f4 si posible junto al borde", ("f4", ARRASTRE) in lateral
 g = build({**KINGS, "a4": "G", "b4": "P"})
 check("Arrastre fuera del tablero imposible (G en a4)", laterals(g, "a4") == [("b4", EMPUJE)])
 
-# 8. Rey en jaque (condicion 7)
+# 8. Rey en jaque: la maniobra solo vale si tapa el jaque
 g = build({"e1": "K", "e8": "r", "h8": "k", "c4": "G", "d4": "P"})
-check("Sin maniobra si el rey esta en jaque", laterals(g, "c4") == [])
+check("En jaque: empuje que tapa en e4 permitido, arrastre que no tapa no",
+      ("d4", EMPUJE) in laterals(g, "c4") and ("b4", ARRASTRE) not in laterals(g, "c4"))
 
 # 9. No dejar al rey en jaque (condicion 8): G d4 empuja y abre la columna d
 g = build({"d1": "K", "d8": "r", "h8": "k", "d4": "G", "e4": "P"})

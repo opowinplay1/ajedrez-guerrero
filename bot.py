@@ -126,10 +126,7 @@ def pseudo_jugadas(e):
                     elif dst == e.ep:
                         jugadas.append((sq, dst, "ep", None))
             if t == "G":
-                if jaque is None:
-                    jaque = en_jaque(e)
-                if not jaque:
-                    jugadas.extend(_laterales(b, sq, blanca))
+                jugadas.extend(_laterales(b, sq, blanca))
         elif t == "N":
             for dx, dy in N_OFFS:
                 nx, ny = x + dx, y + dy
@@ -189,10 +186,10 @@ def _laterales(b, sq, blanca):
     res = []
     for d in (1, -1):
         # Empuje: peon en x+d pasa a x+2d; guerrero a x+d
-        if _peon_propio(b, x + d, y, blanca) and _vacia(b, x + 2 * d, y) and _libre_o_fuera(b, x + 3 * d, y):
+        if _peon_propio(b, x + d, y, blanca) and _vacia(b, x + 2 * d, y):
             res.append((sq, y * 8 + x + d, "empuje", None))
         # Arrastre: guerrero a x+d; peon de x-d pasa a x
-        if _peon_propio(b, x - d, y, blanca) and _vacia(b, x + d, y) and _libre_o_fuera(b, x + 2 * d, y):
+        if _peon_propio(b, x - d, y, blanca) and _vacia(b, x + d, y):
             res.append((sq, y * 8 + x + d, "arrastre", None))
     return res
 

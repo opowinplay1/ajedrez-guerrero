@@ -128,6 +128,7 @@ window.AG = (function () {
     ultimoLocal = Date.now();
     legales = {};
     relojLocal();
+    vigilarOptimista();
   }
   function clickProgramado(c) {
     const b = boton(c); if (!b) return;
@@ -256,7 +257,45 @@ window.AG = (function () {
   }
   setInterval(pintarReloj, 100);
 
+  // ---------------------------------------------------------------- en linea, latido y reconexion
+  let ultimoLatido = 0, avisoMostrado = false;
+  function online(n) {
+    ultimoLatido = Date.now();
+    document.querySelectorAll('.ag-online').forEach(el => {
+      el.querySelector('.ag-online-n').textContent = n;
+      el.querySelector('.ag-online-txt').textContent = n === 1 ? 'jugador en línea' : 'jugadores en línea';
+      el.classList.toggle('hay', n > 0);
+    });
+    if (avisoMostrado) { avisoMostrado = false; const o = document.getElementById('ag-desconectado'); if (o) o.classList.remove('ver'); }
+  }
+  function aviso() {
+    let o = document.getElementById('ag-desconectado');
+    if (!o) {
+      o = document.createElement('div'); o.id = 'ag-desconectado';
+      o.innerHTML = '<div class="caja"><b>Se perdió la conexión</b><p>Reconectando con el servidor... Si no vuelve en unos segundos, toca el botón.</p>' +
+        '<button type="button" onclick="location.href=\'/\'">Volver al inicio</button></div>';
+      document.body.appendChild(o);
+    }
+    o.classList.add('ver'); avisoMostrado = true;
+  }
+  setInterval(() => {
+    if (!ultimoLatido || document.visibilityState !== 'visible') return;
+    if (Date.now() - ultimoLatido > 20000) aviso();
+  }, 3000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ultimoLatido) ultimoLatido = Date.now(); });
+
+  // si una jugada instantanea no la confirma el servidor, se pide el tablero de nuevo
+  let syncTimer = null;
+  function pedirSync() {
+    const b = document.querySelector('#pywebio-scope-ag-sync button');
+    if (b) { pasar = true; b.click(); pasar = false; }
+  }
+  function vigilarOptimista() {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => { if (document.querySelector('.ag-optimista')) pedirSync(); }, 4000);
+  }
+
   setTimeout(pintarBotonSonido, 500);
-  return { reloj, marcar, animar, setLegales, sonido, alternarSonido, pintarBotonSonido, deseleccionar };
+  return { online, pedirSync, reloj, marcar, animar, setLegales, sonido, alternarSonido, pintarBotonSonido, deseleccionar };
 })();
 """
