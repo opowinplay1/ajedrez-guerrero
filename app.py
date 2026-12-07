@@ -1092,7 +1092,8 @@ def start_pywebio_chess_server(
         js_code=TABLERO_JS,
     )
     def main():
-        put_splash()
+        if not get_query("p"):
+            put_splash()
         games_to_remove = []
         for game_id, (time_created, game) in public_games.items():
             if time.time() - time_created > 5 * 60:
