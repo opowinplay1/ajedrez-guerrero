@@ -879,13 +879,35 @@ BOTON_SONIDO = ('<button type="button" class="btn btn-sonido" onclick="AG.altern
                 '<i class="ag-ico-sonido"></i><span>Sonido</span></button>')
 
 
-def put_acciones():
-    put_scope("ag-sync", [put_button("sync", onclick=resincronizar)]).style("display:none")
+def put_acciones(esperando: bool = False):
+    if not session_data.sync_puesto:
+        session_data.sync_puesto = True
+        put_scope("ag-sync", [put_button("sync", onclick=resincronizar)]).style("display:none")
     with use_scope("acciones", clear=True):
-        put_buttons([{"label": "Ofrecer tablas", "value": "tablas", "color": "secondary"},
-                     {"label": "Rendirse", "value": "rendirse", "color": "danger"}], onclick=accion)
+        if esperando:
+            # mientras no llega el oponente solo se puede salir de la busqueda
+            put_buttons([{"label": "Salir", "value": "salir", "color": "dark"}], onclick=lambda _: salir_busqueda())
+        else:
+            put_buttons([{"label": "Ofrecer tablas", "value": "tablas", "color": "secondary"},
+                         {"label": "Rendirse", "value": "rendirse", "color": "danger"}], onclick=accion)
         put_html(BOTON_SONIDO)
     run_js("AG.pintarBotonSonido()")
+
+
+def salir_busqueda():
+    """Cancela la busqueda de oponente y vuelve al inicio."""
+    game_id = session_data.game_id
+    cg = client_games.get(game_id)
+    if cg is not None and len(cg.sessions) >= 2:
+        return  # el rival justo llego: la partida ya empezo
+    public_games.pop(game_id, None)
+    JUGADOR_CREADOR.pop(game_id, None)
+    game = session_data.game
+    if game is not None and game.result is None:
+        if getattr(game, "reloj", None) is not None:
+            game.reloj.detener()
+        game.result = "Búsqueda cancelada"
+    ir_a("inicio")
 
 
 def mi_bando():
@@ -1081,6 +1103,7 @@ def quitar_espera():
         return
     if session_data.own_game:
         toast("¡Tu oponente se unió! Empieza la partida", position="top", duration=4, color="success")
+        put_acciones()
     enviar_legales()
 
 
@@ -1189,7 +1212,7 @@ def new_game(game_factory: Callable[..., Game], options: list[str], mode: str, p
     initialize_board()
     put_reloj("abajo")
     enviar_reloj()
-    put_acciones()
+    put_acciones(esperando=mode in (MODES[1], MODES[2]))
     put_footer()
     if bot_player is not None and game.board.current_player == bot_player:
         threading.Thread(target=mover_bot, args=(game, nivel, for_all_game_sessions(bot_pensando)), daemon=True).start()
