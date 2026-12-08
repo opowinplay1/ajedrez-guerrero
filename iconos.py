@@ -18,6 +18,7 @@ TRAZOS = {
     "sonido": '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
     "silencio": '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>',
     "reloj": '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2.5h5M12 2.5V5"/>',
+    "estrella": '<path d="M12 3.5l2.6 5.3 5.9.9-4.25 4.1 1 5.8L12 16.9l-5.25 2.7 1-5.8L3.5 9.7l5.9-.9z"/>',
     "espadas": '<path d="M4 4l10 10M4 4h3l9 9M20 4L10 14M20 4h-3l-9 9"/><path d="M12 16l-2 2 2 2M12 16l2 2-2 2"/>',
 }
 

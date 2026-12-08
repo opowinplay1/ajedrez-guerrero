@@ -34,6 +34,7 @@ import threading
 from bot import NIVELES, legales_de_tablero, en_jaque, opcion_rapida, desde_chessmaker
 import json
 from avatares import avatar, plantillas, nombre_bot, CSS as CSS_AVATARES
+import revision
 from reloj import Reloj, TIEMPOS, VALORES, ETIQUETAS, texto_corto
 from chessmaker.events import EventPriority
 
@@ -228,6 +229,39 @@ h1 + .ag-online, .ag-online {width:fit-content; padding:4px 12px; border-radius:
 #ag-desconectado button {border:none; border-radius:12px; padding:10px 18px; font-weight:800; color:#2b1d0e;
   background:linear-gradient(135deg,#f0c27b,#e0a44a); cursor:pointer;}
 
+
+/* Revision de la partida */
+.rv {color:#2a2018;}
+.rv-cargando {display:flex; flex-direction:column; align-items:center; gap:14px; padding:30px 10px; font-weight:700; color:#5a4430;}
+.rv-spin {width:42px; height:42px; border-radius:50%; border:4px solid #eadcc2; border-top-color:#c98a2e; animation:bav-gira 0.9s linear infinite;}
+.rv-barra {width:80%; max-width:320px; height:8px; border-radius:8px; background:#eadcc2; overflow:hidden;}
+.rv-barra div {height:100%; width:0; background:linear-gradient(90deg,#f0c27b,#c98a2e); transition:width .3s ease;}
+.rv-precision {display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px;}
+.rv-p {display:flex; flex-direction:column; align-items:center; padding:14px 8px; border-radius:14px; font-weight:700;}
+.rv-p.w {background:#f7f1e6; border:1px solid #e4d6bd;} .rv-p.b {background:#2b2118; color:#f6e7c8;}
+.rv-p b {font-size:34px; line-height:1.1; font-variant-numeric:tabular-nums;} .rv-p small {opacity:.7; font-weight:600;}
+.rv-tabla {width:100%; border-collapse:collapse; margin-bottom:16px; font-size:14px;}
+.rv-tabla th {font-size:12px; text-transform:uppercase; letter-spacing:.5px; color:#8a7356; padding:4px; text-align:center;}
+.rv-tabla td {padding:5px 4px; border-top:1px solid #efe5d3;}
+.rv-tabla td.n {width:22%; text-align:center; font-weight:800; font-size:16px; font-variant-numeric:tabular-nums;}
+.rv-tabla td.c {display:flex; align-items:center; gap:10px; font-weight:700;}
+.rv-ins {display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; border-radius:50%; flex:none;
+  background:var(--k); color:#fff; font-size:12px; font-weight:900; letter-spacing:-.5px; box-shadow:0 2px 4px rgba(0,0,0,.2);}
+.rv-ins.p {width:22px; height:22px; font-size:11px;}
+.rv-ins {letter-spacing:-1.5px;}
+.rv-lista {display:flex; flex-direction:column; gap:4px; max-height:46vh; overflow:auto; padding-right:4px; margin-bottom:14px;}
+.rv-fila {display:grid; grid-template-columns:30px 1fr 1fr; gap:6px; align-items:stretch;}
+.rv-num {color:#8a7356; font-weight:800; padding-top:8px; text-align:right;}
+.rv-j {display:flex; align-items:flex-start; gap:8px; padding:6px 8px; border-radius:10px; background:#f7f1e6; min-width:0;}
+.rv-j div {display:flex; flex-direction:column; min-width:0;}
+.rv-j b {font-size:14px;} .rv-j em {font-style:normal; font-size:11px; font-weight:800;}
+.rv-j small {font-size:11px; color:#7a6a55;}
+.rv-j.brillante {background:#dff4f2;} .rv-j.genial {background:#e3ecf4;} .rv-j.grave {background:#f8e1e0;}
+.rv-j.error {background:#fbeedd;} .rv-j.imprecision {background:#fcf4d9;}
+.rv-j.vacia {background:transparent;}
+.modal .btn-info {background:linear-gradient(135deg,#3fb8b0,#1b8f88); border:none; color:#fff;}
+#pywebio-scope-acciones .btn-info {background:linear-gradient(135deg,#3fb8b0,#1b8f88); border:none; color:#fff;}
+
 /* Pantalla de carga */
 #splash {
   position: fixed; inset: 0; z-index: 99999; display: flex; flex-direction: column;
@@ -304,6 +338,7 @@ CSS += "\n".join([
     css_icono('#pywebio-scope-acciones .btn-warning::before, #pywebio-scope-fin-botones .btn-warning::before', "reiniciar"),
     css_icono('#pywebio-scope-acciones .btn-dark::before, #pywebio-scope-fin-botones .btn-dark::before', "casa"),
     css_icono('#input-container button[name="public_games"]::before', "espadas"),
+    css_icono('#pywebio-scope-acciones .btn-info::before, #pywebio-scope-fin-botones .btn-info::before', "estrella"),
     css_icono('.btn-sonido .ag-ico-sonido::before', "sonido"),
     css_icono('.ag-cola-ico::before', "espadas", "14px"),
     css_icono('.btn-sonido.apagado .ag-ico-sonido::before', "silencio"),
@@ -781,11 +816,100 @@ def on_game_end(event: AfterGameEndEvent):
     icono = svg("balanza") if texto.startswith("Tablas") else svg("trofeo")
     popup("Fin de la partida", [
         put_html(f'<div class="fin"><div class="fin-icono">{icono}</div><div class="fin-texto">{texto}</div></div>'),
-        put_scope("fin-botones", [put_buttons([{"label": "Nueva partida", "value": "nueva", "color": "warning"},
+        put_scope("fin-botones", [put_buttons([{"label": "Revisión de la partida", "value": "revision", "color": "info"},
+                                               {"label": "Nueva partida", "value": "nueva", "color": "warning"},
                                                {"label": "Volver al inicio", "value": "inicio", "color": "dark"}],
-                                              onclick=ir_a)]),
+                                              onclick=fin_accion)]),
     ])
     with use_scope("acciones", clear=True):
+        put_buttons([{"label": "Revisión", "value": "revision", "color": "info"},
+                     {"label": "Nueva partida", "value": "nueva", "color": "warning"},
+                     {"label": "Volver al inicio", "value": "inicio", "color": "dark"}], onclick=fin_accion)
+
+
+def fin_accion(valor: str):
+    if valor == "revision":
+        ver_revision()
+    else:
+        ir_a(valor)
+
+
+# ---------------------------------------------------------------- revision de la partida
+def registrar_historia(game: Game):
+    game.historia = [desde_chessmaker(game.board)]
+    game.revision = None
+    game.revision_lock = threading.Lock()
+
+    def anotar(_event=None):
+        e = desde_chessmaker(game.board)
+        ult = game.historia[-1]
+        if e.b != ult.b:
+            game.historia.append(e)
+
+    game.board.subscribe(AfterTurnChangeEvent, anotar, EventPriority.VERY_HIGH)
+    game.subscribe(AfterGameEndEvent, anotar, EventPriority.VERY_HIGH)
+
+
+def insignia(clase: str, tam: str = "") -> str:
+    nombre, simbolo, color = revision.CLASES[clase]
+    return f'<span class="rv-ins {tam}" style="--k:{color}" title="{nombre}">{simbolo}</span>'
+
+
+def nombres_bandos():
+    jugador = session_data.player
+    if session_data.vs_bot:
+        nivel = session_data.config.get("nivel", "600")
+        bot = nombre_bot(nivel)
+        return ("Tú", bot) if jugador.name == "white" else (bot, "Tú")
+    if jugador:
+        return ("Tú", "Rival") if jugador.name == "white" else ("Rival", "Tú")
+    return ("Blancas", "Negras")
+
+
+def ver_revision():
+    game = session_data.game
+    if game is None or len(getattr(game, "historia", [])) < 2:
+        toast("No hay jugadas para revisar.", position="top", color="warn")
+        return
+    close_popup()
+    popup("Revisión de la partida", [put_scope("revision", [put_html(
+        '<div class="rv-cargando"><div class="rv-spin"></div><div>Analizando la partida...</div>'
+        '<div class="rv-barra"><div id="rv-prog"></div></div></div>')])], size="large")
+
+    def avance(i, n):
+        run_js(f"var p=document.getElementById('rv-prog'); if(p) p.style.width='{100 * i // max(1, n)}%';")
+
+    with game.revision_lock:
+        if game.revision is None:
+            game.revision = revision.revisar(game.historia, avance=avance, presupuesto=35.0)
+    mostrar_revision(game.revision)
+
+
+def mostrar_revision(rv):
+    blancas, negras = nombres_bandos()
+    res = rv["resumen"]
+    tarjetas = (f'<div class="rv-precision"><div class="rv-p w"><span>{blancas}</span><b>{res["w"]["precision"]}</b><small>precisión</small></div>'
+                f'<div class="rv-p b"><span>{negras}</span><b>{res["b"]["precision"]}</b><small>precisión</small></div></div>')
+    filas = "".join(
+        f'<tr><td class="n">{res["w"]["conteo"][c]}</td><td class="c">{insignia(c)}<span>{revision.CLASES[c][0]}</span></td>'
+        f'<td class="n">{res["b"]["conteo"][c]}</td></tr>' for c in revision.ORDEN)
+    tabla = f'<table class="rv-tabla"><tr><th>{blancas}</th><th></th><th>{negras}</th></tr>{filas}</table>'
+    lineas, por_num = [], {}
+    for m in rv["jugadas"]:
+        por_num.setdefault(m["num"], {})[m["color"]] = m
+
+    def celda(m):
+        if not m:
+            return '<div class="rv-j vacia"></div>'
+        nombre = revision.CLASES[m["clase"]][0]
+        mejor = f'<small>Mejor era {m["mejor"]}</small>' if m["mejor"] and m["clase"] in ("imprecision", "error", "grave", "buena") else ""
+        return (f'<div class="rv-j {m["clase"]}">{insignia(m["clase"], "p")}<div><b>{m["san"]}</b>'
+                f'<em style="color:{revision.CLASES[m["clase"]][2]}">{nombre}</em>{mejor}</div></div>')
+    for num in sorted(por_num):
+        par = por_num[num]
+        lineas.append(f'<div class="rv-fila"><span class="rv-num">{num}.</span>{celda(par.get("w"))}{celda(par.get("b"))}</div>')
+    with use_scope("revision", clear=True):
+        put_html('<div class="rv">' + tarjetas + tabla + '<div class="rv-lista">' + "".join(lineas) + '</div></div>')
         put_buttons([{"label": "Nueva partida", "value": "nueva", "color": "warning"},
                      {"label": "Volver al inicio", "value": "inicio", "color": "dark"}], onclick=ir_a)
 
@@ -1183,6 +1307,7 @@ def new_game(game_factory: Callable[..., Game], options: list[str], mode: str, p
 
         game.board.subscribe(AfterTurnChangeEvent, reloj_turno, EventPriority.VERY_HIGH)
         game.subscribe(AfterGameEndEvent, reloj_fin, EventPriority.VERY_HIGH)
+    registrar_historia(game)
     game.board.subscribe(AfterMoveEvent, for_all_game_sessions(on_after_move), EventPriority.VERY_LOW + 1)
     game.board.subscribe(AfterTurnChangeEvent, for_all_game_sessions(on_after_turn_change))
     game.subscribe(AfterGameEndEvent, for_all_game_sessions(on_game_end))
