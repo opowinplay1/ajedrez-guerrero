@@ -308,7 +308,10 @@ window.AG = (function () {
       const [x, y] = k.split(',').map(Number); const c = celda(x, y); if (c) c.classList.add('ag-mov');
     });
   }
-  function setLegales(mapa, premov) {
+  let verCliente = -1, desfases = 0;
+  function setLegales(mapa, premov, ver) {
+    if (ver !== undefined) verCliente = ver;
+    desfases = 0;
     legales = mapa || {};
     premovibles = {};
     (premov || []).forEach(([x, y]) => { premovibles[clave(x, y)] = true; });
@@ -356,8 +359,15 @@ window.AG = (function () {
 
   // ---------------------------------------------------------------- en linea, latido y reconexion
   let ultimoLatido = 0, avisoMostrado = false;
-  function online(n, cola) {
+  function online(n, cola, ver, mio) {
     ultimoLatido = Date.now();
+    // autocorreccion: si la pantalla quedo desfasada del servidor, se pide el tablero de nuevo
+    if (ver !== undefined && ver >= 0 && !document.querySelector('.modal.show')) {
+      const esperando = document.querySelector('.ag-optimista') && Date.now() - ultimoLocal < 4000;
+      const vacio = mio && !Object.keys(legales).length && !esperando;
+      if (!esperando && (ver !== verCliente || vacio)) { desfases++; if (desfases >= 2) { desfases = 0; pedirSync(); } }
+      else desfases = 0;
+    }
     cola = cola || 0;
     document.querySelectorAll('.ag-online').forEach(el => {
       el.querySelector('.ag-online-n').textContent = n;
@@ -389,7 +399,7 @@ window.AG = (function () {
   }
   setInterval(() => {
     if (!ultimoLatido || document.visibilityState !== 'visible') return;
-    if (Date.now() - ultimoLatido > 20000) aviso();
+    if (Date.now() - ultimoLatido > 14000) aviso();
   }, 3000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ultimoLatido) ultimoLatido = Date.now(); });
 
@@ -496,6 +506,6 @@ window.AG = (function () {
   }, 800);
 
   setTimeout(pintarBotonSonido, 500);
-  return { jaque, online, pedirSync, reloj, marcar, animar, setLegales, sonido, alternarSonido, pintarBotonSonido, deseleccionar };
+  return { estado: () => ({ legales: Object.keys(legales).length, sel, premove, presel, pre: Object.keys(premovibles).length, opt: document.querySelectorAll('.ag-optimista').length }), jaque, online, pedirSync, reloj, marcar, animar, setLegales, sonido, alternarSonido, pintarBotonSonido, deseleccionar };
 })();
 """

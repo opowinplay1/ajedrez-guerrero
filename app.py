@@ -447,7 +447,13 @@ def latido(sesion):
         try:
             if sesion.closed():
                 return
-            run_js(f"AG.online({contar_online()}, {len(partidas_en_cola())})")
+            ver, mio = -1, 0
+            game = session_data.game
+            if game is not None and game.result is None:
+                ver = len(getattr(game, "historia", []))
+                mio = 1 if turno_mio() else 0
+                revisar_bot()
+            run_js(f"AG.online({contar_online()}, {len(partidas_en_cola())}, {ver}, {mio})")
         except Exception:
             return
         time.sleep(4)
@@ -680,7 +686,8 @@ def enviar_legales():
     game = session_data.game
     if not mapa and game is not None and game.result is None and session_data.player:
         premov = [[p.position.x, p.position.y] for p in game.board.get_player_pieces(session_data.player)]
-    run_js(f"AG.setLegales({json.dumps(mapa_js)}, {json.dumps(premov)})")
+    ver = len(getattr(game, "historia", [])) if game is not None else -1
+    run_js(f"AG.setLegales({json.dumps(mapa_js)}, {json.dumps(premov)}, {ver})")
 
 
 def on_square_click(position: Position):
@@ -709,18 +716,29 @@ def on_square_click(position: Position):
         session_data.sel = None
 
 
+def candado(game):
+    """Un candado por partida: nunca se procesan dos jugadas a la vez (humano y bot, o dos jugadores)."""
+    lk = getattr(game, "_candado", None)
+    if lk is None:
+        lk = game._candado = threading.RLock()
+    return lk
+
+
 def ejecutar_jugada(jugada):
     game = session_data.game
-    if game.result is not None:
-        resincronizar()
-        return
-    try:
-        pieza, opcion = opcion_rapida(game.board, jugada)
-        if opcion is None:
-            raise ValueError("jugada no encontrada")
-        pieza.move(opcion)
-    except Exception as error:
-        print("Jugada rechazada:", repr(error))
+    ok = False
+    with candado(game):
+        try:
+            if game.result is None and turno_mio():
+                _, legales = legales_de_tablero(game.board)
+                if jugada in legales:
+                    pieza, opcion = opcion_rapida(game.board, jugada)
+                    if opcion is not None:
+                        pieza.move(opcion)
+                        ok = True
+        except Exception as error:
+            print("Jugada rechazada:", repr(error))
+    if not ok:
         resincronizar()
 
 
@@ -799,6 +817,8 @@ def get_board_strings(board: Board) -> dict[Position, Optional[str]]:
 
 
 def on_after_move(event: AfterMoveEvent):
+    if os.environ.get("SIMULAR_LENTO"):
+        time.sleep(float(os.environ["SIMULAR_LENTO"]))   # solo para pruebas: imita un servidor lento
     clear_move_options()
     board: Board = session_data.game.board
     last_board_pieces = session_data.last_board_pieces
@@ -1025,12 +1045,13 @@ def rival_de(game: Game, player):
 
 
 def terminar(game: Game, texto: str):
-    if game.result is not None:
-        return
-    if getattr(game, "reloj", None) is not None:
-        game.reloj.detener()
-    game.result = texto
-    game.publish(AfterGameEndEvent(game, texto))
+    with candado(game):
+        if game.result is not None:
+            return
+        if getattr(game, "reloj", None) is not None:
+            game.reloj.detener()
+        game.result = texto
+        game.publish(AfterGameEndEvent(game, texto))
 
 
 BOTON_SONIDO = ('<button type="button" class="btn btn-sonido" onclick="AG.alternarSonido(this)">'
@@ -1276,27 +1297,55 @@ def bot_pensando():
 
 
 def mover_bot(game: Game, nivel: str, aviso):
+    if getattr(game, "bot_activo", False):
+        return                      # ya hay un bot pensando en esta partida
+    game.bot_activo = True
     inicio = time.time()
     try:
         aviso()
         tablero = game.board
-        if game.result is None:
-            from bot import elegir_jugada
-            limite = None
-            reloj = getattr(game, "reloj", None)
-            if reloj is not None:
-                lado = tablero.current_player.name
-                limite = reloj.restante(lado) / 30 + reloj.inc * 0.6
-            jugada = elegir_jugada(desde_chessmaker(tablero), nivel, limite)
-            espera = 0.35 - (time.time() - inicio)
-            if espera > 0:
-                time.sleep(espera)
-            if jugada is not None and game.result is None:
-                pieza, opcion = opcion_rapida(tablero, jugada)
-                if opcion is not None:
-                    pieza.move(opcion)
+        with candado(game):          # espera a que termine de procesarse la jugada anterior
+            if game.result is not None:
+                return
+            estado = desde_chessmaker(tablero)
+            lado = tablero.current_player.name
+        from bot import elegir_jugada
+        limite = None
+        reloj = getattr(game, "reloj", None)
+        if reloj is not None:
+            limite = reloj.restante(lado) / 30 + reloj.inc * 0.6
+        jugada = elegir_jugada(estado, nivel, limite)
+        espera = 0.35 - (time.time() - inicio)
+        if espera > 0:
+            time.sleep(espera)
+        with candado(game):
+            if jugada is None or game.result is not None:
+                return
+            if tablero.current_player.name != lado or desde_chessmaker(tablero).b != estado.b:
+                return               # la posicion cambio mientras pensaba
+            pieza, opcion = opcion_rapida(tablero, jugada)
+            if opcion is not None:
+                game.bot_activo = False
+                pieza.move(opcion)
     except Exception as error:  # el bot nunca debe botar la pagina
         print("Error del bot:", repr(error))
+    finally:
+        game.bot_activo = False
+        game.ultima_actividad = time.time()
+
+
+def revisar_bot():
+    """Si es turno del bot y nadie lo esta moviendo (por ejemplo tras un error), lo vuelve a lanzar."""
+    game = session_data.game
+    bot_player = session_data.bot_player
+    if game is None or bot_player is None or game.result is not None or getattr(game, "bot_activo", False):
+        return
+    if game.board.current_player != bot_player:
+        return
+    if time.time() - getattr(game, "ultima_actividad", 0) < 6:
+        return
+    nivel = session_data.config.get("nivel", "600")
+    threading.Thread(target=mover_bot, args=(game, nivel, lambda: None), daemon=True).start()
 
 
 def new_game(game_factory: Callable[..., Game], options: list[str], mode: str, piece_urls: dict[str, tuple[str, ...]],
@@ -1354,7 +1403,10 @@ def new_game(game_factory: Callable[..., Game], options: list[str], mode: str, p
     if bot_player is not None:
         aviso_pensando = for_all_game_sessions(bot_pensando)
 
+        session_data.bot_player = bot_player
+
         def turno_bot(event):
+            game.ultima_actividad = time.time()
             if event.player == bot_player and game.result is None:
                 threading.Thread(target=mover_bot, args=(game, nivel, aviso_pensando), daemon=True).start()
 
@@ -1486,7 +1538,7 @@ def start_pywebio_chess_server(
                  tiempo=form_result["tiempo"])
 
     start_server(main, port=port, remote_access=remote_access, debug=debug, cdn=False,
-                 reconnect_timeout=45, websocket_ping_interval=15, websocket_ping_timeout=60)
+                 reconnect_timeout=60, websocket_ping_interval=20, websocket_ping_timeout=20)
 
 
 if __name__ == "__main__":

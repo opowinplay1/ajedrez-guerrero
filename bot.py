@@ -454,17 +454,17 @@ def _config(nivel):
     n = 2000 if nivel == "Guerrero" else int(nivel)   # Guerrero = la maxima fuerza, igual que 2000
     if n >= 2000:
         # 2000: sin azar ni despistes, busca lo mas hondo posible -> siempre su mejor jugada
-        return dict(azar=0.0, prof_max=8, tiempo=3.0, ruido=0)
+        return dict(azar=0.0, prof_max=8, tiempo=2.2, ruido=0)
     if n > 1200:
         # 1300..1900: cada nivel busca mas hondo, piensa mas y se despista menos
         prof = 3 + (n - 1200) // 200                  # 1300 -> 3, 1400 -> 4, 1600 -> 5, 1800 -> 7
         ruido = (2000 - n) // 40                      # 1300 -> 17, 1900 -> 2 centipeones
-        tiempo = 2.0 + (n - 1200) / 700               # 1300 -> 2.1 s, 1900 -> 3.0 s
+        tiempo = 1.5 + (n - 1200) / 1000              # 1300 -> 1.6 s, 1900 -> 2.2 s
         return dict(azar=0.0, prof_max=prof, tiempo=tiempo, ruido=ruido)
     azar = max(0.0, 0.85 - n / 1300)          # 100 -> 0.77, 600 -> 0.39, 1200 -> 0.0
     prof = 1 if n <= 400 else 2 if n <= 900 else 3
     ruido = max(0, (1300 - n) // 5)           # centipeones de "despiste"
-    return dict(azar=azar, prof_max=prof, tiempo=2.0, ruido=ruido)
+    return dict(azar=azar, prof_max=prof, tiempo=1.2, ruido=ruido)
 
 
 def elegir_jugada(e, nivel, limite=None):

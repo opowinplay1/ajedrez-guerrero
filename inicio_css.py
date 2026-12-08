@@ -1,6 +1,9 @@
 """Estilos de la pantalla de inicio (tema oscuro con dorado)."""
 
 CSS = """
+/* los avisos flotantes nunca tapan clics (antes bloqueaban la fila de arriba del tablero) */
+.toastify {pointer-events: none !important;}
+
 /* ===== Tablero grande y adaptable ===== */
 :root {--sq: min(72px, calc((100vw - 26px) / 8));}
 html, body {overflow-x: clip;}
