@@ -35,6 +35,7 @@ from bot import NIVELES, legales_de_tablero, en_jaque, opcion_rapida, desde_ches
 import json
 from avatares import avatar, plantillas, nombre_bot, CSS as CSS_AVATARES
 import revision
+from inicio_css import CSS as CSS_INICIO
 from reloj import Reloj, TIEMPOS, VALORES, ETIQUETAS, texto_corto
 from chessmaker.events import EventPriority
 
@@ -466,14 +467,47 @@ def registrar_sesion():
     hilo.start()
 
 
+def html_tiempos() -> str:
+    """Plantilla del selector de tiempo estilo chess.com (la arma el navegador)."""
+    grupos = [("Bala", "bala", ["1+0", "2+1"]), ("Blitz", "rayo", ["3+0", "3+2", "5+0"]),
+              ("Rápida", "reloj", ["10+0", "15+10"]), ("Clásica", "corona", ["30+0"]), ("Sin límite", "infinito", ["0"])]
+    partes = []
+    for nombre, icono, valores in grupos:
+        chips = "".join(f'<button type="button" class="tc-chip" data-label="{ETIQUETAS[v]}">{texto_corto(v) if v != "0" else "Libre"}</button>'
+                        for v in valores)
+        partes.append(f'<div class="tc-grupo"><div class="tc-cab">{svg(icono)}<span>{nombre}</span></div><div class="tc-chips">{chips}</div></div>')
+    return '<div id="tc-plantilla" hidden>' + "".join(partes) + "</div>"
+
+
+def html_como_se_juega() -> str:
+    g, p = PIECE_URLS["Guerrero"][0].strip("'"), PIECE_URLS["Pawn"][0].strip("'")
+
+    def fila(celdas):
+        return '<div class="cj-fila">' + "".join(
+            f'<span class="cj-c {"o" if k % 2 else ""}">' + (f'<img src="{g if c == "G" else p}">' if c != "." else "") + "</span>"
+            for k, c in enumerate(celdas)) + "</div>"
+
+    def tarjeta(titulo, texto, antes, despues):
+        return (f'<div class="cj-tarjeta"><b>{titulo}</b><div class="cj-diagrama">{fila(antes)}<span class="cj-flecha">→</span>{fila(despues)}</div>'
+                f'<p>{texto}</p></div>')
+    return ('<div id="ag-como" class="cj"><div class="cj-titulo">¿Cómo se juega?</div><div class="cj-grid">'
+            f'<div class="cj-tarjeta"><b>El Guerrero</b><div class="cj-guerrero"><img src="{g}"></div>'
+            '<p>Juega como un peón, pero además mueve a sus peones de lado.</p></div>'
+            + tarjeta("Empuje", "Avanza de lado y empuja al peón que tiene al lado.", ".GP.", "..GP")
+            + tarjeta("Arrastre", "Se aparta de lado y arrastra al peón que tiene detrás.", "PG.", ".PG")
+            + '</div></div>')
+
+
 def put_hero():
-    icono = PIECE_URLS["Guerrero"][1].strip("'")
     put_scope("inicio")
     put_html(scope="inicio", html=
-        f'<div class="hero"><div class="hero-icono"><img src="{icono}" alt="Guerrero"></div>'
-        '<div class="hero-titulo">Ajedrez Guerrero</div>'
-        '<div class="hero-sub">Ajedrez clásico con Guerreros que empujan y arrastran peones</div>'
-        + ONLINE_HTML + '</div>' + plantillas(NIVELES, PIECE_URLS)
+        '<div class="hero">'
+        f'<div class="hero-emblema">{avatar("Guerrero", PIECE_URLS, 104)}</div>'
+        '<div class="hero-titulo"><span>Ajedrez</span> <span>Guerrero</span></div>'
+        '<div class="hero-sub">El ajedrez clásico, con una pieza que empuja y arrastra peones</div>'
+        '<div class="hero-chips"><span>' + svg("espadas") + 'Empuje y arrastre</span><span>' + svg("bot") +
+        '21 bots, de 100 a 2000</span><span>' + svg("mundo") + 'Online y con amigos</span></div>'
+        + ONLINE_HTML + '</div>' + plantillas(NIVELES, PIECE_URLS) + html_tiempos() + html_como_se_juega()
     )
 
 
@@ -1357,7 +1391,7 @@ def start_pywebio_chess_server(
     @config(
         title="Ajedrez Guerrero",
         description="Ajedrez Guerrero: ajedrez con Guerreros que empujan y arrastran peones.",
-        css_style=CSS + CSS_AVATARES,
+        css_style=CSS + CSS_AVATARES + CSS_INICIO,
         js_code=TABLERO_JS,
     )
     def main():
@@ -1418,6 +1452,7 @@ def start_pywebio_chess_server(
         campos.append(actions("", [{"label": "Jugar", "value": "create"}], name="action"))
         form_result = input_group("Nueva partida", campos)
         remove("inicio")
+        run_js("var c=document.getElementById('ag-como'); if (c) c.remove();")
 
         if form_result.get("public_games") is not None:
             if form_result["public_games"] in public_games:

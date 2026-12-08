@@ -431,6 +431,50 @@ window.AG = (function () {
   }
   setInterval(montarPicker, 400);
 
+  // ---------------------------------------------------------------- inicio: tiempo, descripciones y "como se juega"
+  const DESCRIPCION = ['Los dos juegan en esta pantalla, por turnos.', 'Crea la partida y envía el enlace a un amigo.',
+                       'Te emparejamos con quien esté esperando.', 'Elige entre 21 rivales, de 100 a 2000 de Elo.'];
+  function montarInicio() {
+    const form = document.querySelector('#input-container form');
+    if (!form || form.dataset.ini) return;
+    if (!document.getElementById('tc-plantilla')) return;
+    form.dataset.ini = '1';
+    // descripcion bajo cada modo
+    form.querySelectorAll('input[name="mode"]').forEach(inp => {
+      const label = inp.closest('label'); if (!label) return;
+      const idx = +inp.getAttribute('idx');
+      const textos = Array.from(label.childNodes).filter(n => n.nodeType === 3 && n.textContent.trim());
+      if (!textos.length) return;
+      const t = textos[0];
+      const caja = document.createElement('span'); caja.className = 'op-txt';
+      caja.innerHTML = '<b></b><small></small>';
+      caja.querySelector('b').textContent = t.textContent.trim();
+      caja.querySelector('small').textContent = DESCRIPCION[idx] || '';
+      t.replaceWith(caja);
+    });
+    // selector de tiempo
+    const sel = form.querySelector('select[name="tiempo"]');
+    if (sel) {
+      sel.classList.add('tc-oculto');
+      const cajaSel = sel.closest('.bootstrap-select') || sel; cajaSel.style.display = 'none';
+      const tc = document.createElement('div'); tc.className = 'tc';
+      tc.innerHTML = document.getElementById('tc-plantilla').innerHTML;
+      cajaSel.insertAdjacentElement('afterend', tc);
+      function elegir(label) {
+        Array.from(sel.options).forEach(o => { o.selected = (o.textContent.trim() === label); });
+        try { if (window.jQuery && jQuery(sel).selectpicker) jQuery(sel).selectpicker('refresh'); } catch (e) {}
+        tc.querySelectorAll('.tc-chip').forEach(c => c.classList.toggle('activo', c.dataset.label === label));
+      }
+      tc.querySelectorAll('.tc-chip').forEach(c => c.addEventListener('click', () => elegir(c.dataset.label)));
+      const actual = sel.options[sel.selectedIndex];
+      elegir(actual ? actual.textContent.trim() : 'Rápida · 10 min');
+    }
+    // "como se juega" debajo del formulario
+    const como = document.getElementById('ag-como'), card = form.closest('.card');
+    if (como && card) card.insertAdjacentElement('afterend', como);
+  }
+  setInterval(montarInicio, 300);
+
   setTimeout(pintarBotonSonido, 500);
   return { jaque, online, pedirSync, reloj, marcar, animar, setLegales, sonido, alternarSonido, pintarBotonSonido, deseleccionar };
 })();
