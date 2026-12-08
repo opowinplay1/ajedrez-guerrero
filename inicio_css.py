@@ -1,6 +1,34 @@
 """Estilos de la pantalla de inicio (tema oscuro con dorado)."""
 
 CSS = """
+/* ===== Tablero grande y adaptable ===== */
+:root {--sq: min(72px, calc((100vw - 26px) / 8));}
+html, body {overflow-x: clip;}
+#pywebio-scope-board table {margin: 0 auto !important; border-collapse: collapse; border-radius: 6px; overflow: hidden;
+  box-shadow: 0 10px 28px rgba(0,0,0,.45); display: table !important; width: auto !important;}
+#pywebio-scope-board table tr, #pywebio-scope-board table td {border: 0 !important; padding: 0 !important; background: transparent;}
+#pywebio-scope-board table tr:nth-child(2n) {background: transparent !important;}
+#pywebio-scope-board thead, #pywebio-scope-board tr:has(> th) {display: none !important;}
+#pywebio-scope-board td > div[id^="pywebio-scope-"]::before, #pywebio-scope-board td > div[id^="pywebio-scope-"]::after {
+  position: absolute; z-index: 1; pointer-events: none; font: 800 calc(var(--sq) * .22)/1 system-ui, sans-serif;}
+#pywebio-scope-board td > div[id^="pywebio-scope-"]::before {content: var(--rk, ""); top: 3%; left: 5%;}
+#pywebio-scope-board td > div[id^="pywebio-scope-"]::after {content: var(--fl, ""); bottom: 3%; right: 6%;}
+#pywebio-scope-board td > div[style*="#f0d9b5"]::before, #pywebio-scope-board td > div[style*="#f0d9b5"]::after {color: #b58863;}
+#pywebio-scope-board td > div[style*="#b58863"]::before, #pywebio-scope-board td > div[style*="#b58863"]::after {color: #f0d9b5;}
+.ag-reloj {max-width: calc(var(--sq) * 8) !important;}
+/* tocar el tablero solo bloquea el desplazamiento sobre piezas que se pueden mover */
+#pywebio-scope-board td > div, #pywebio-scope-board button {touch-action: manipulation !important;}
+#pywebio-scope-board td > div.ag-mov, #pywebio-scope-board td > div.ag-mov button {touch-action: none !important;}
+@media (max-width: 600px) {
+  .container {padding-left: 4px !important; padding-right: 4px !important; max-width: 100% !important;}
+  #output-container:has(#pywebio-scope-board) {padding: 10px 5px 8px !important; margin-top: 6px !important; border-radius: 12px !important;}
+  #output-container:has(#pywebio-scope-board) h1 {font-size: 1.35em !important; margin: 2px 0 8px !important; padding-bottom: 6px !important;}
+  .bot-info {margin: 2px 0 6px !important; padding: 4px 6px !important; font-size: .9em;}
+  .ag-reloj {margin: 5px auto !important; padding: 4px 6px 4px 10px !important;}
+  .ag-reloj-t {font-size: 20px !important; padding: 6px 10px !important; min-width: 88px !important;}
+  #pywebio-scope-acciones .btn, .btn-sonido {padding: 9px 12px !important; font-size: .92em;}
+}
+
 /* ===== Inicio de calidad ===== */
 /* el panel del formulario siempre en el flujo normal de la pagina (nunca fijo abajo) */
 #input-container.fixed {position:static !important; height:auto !important; padding:0 !important; box-shadow:none !important; margin-bottom:40px !important;}

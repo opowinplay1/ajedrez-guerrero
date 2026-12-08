@@ -302,10 +302,17 @@ window.AG = (function () {
       setTimeout(() => { g.remove(); el.style.visibility = ''; }, 215);
     });
   }
+  function marcarMovibles() {
+    document.querySelectorAll('#pywebio-scope-board .ag-mov').forEach(e => e.classList.remove('ag-mov'));
+    Object.keys(legales).concat(Object.keys(premovibles)).forEach(k => {
+      const [x, y] = k.split(',').map(Number); const c = celda(x, y); if (c) c.classList.add('ag-mov');
+    });
+  }
   function setLegales(mapa, premov) {
     legales = mapa || {};
     premovibles = {};
     (premov || []).forEach(([x, y]) => { premovibles[clave(x, y)] = true; });
+    marcarMovibles();
     if (sel && !legales[clave(sel[0], sel[1])]) deseleccionar();
     if (Object.keys(legales).length) {
       presel = null;
@@ -474,6 +481,19 @@ window.AG = (function () {
     if (como && card) card.insertAdjacentElement('afterend', como);
   }
   setInterval(montarInicio, 300);
+
+  // ---------------------------------------------------------------- arreglos de desplazamiento
+  setInterval(() => {
+    // si una ventana emergente se cerro pero dejo la pagina bloqueada, se desbloquea
+    if (!document.querySelector('.modal.show')) {
+      if (document.body.classList.contains('modal-open')) {
+        document.body.classList.remove('modal-open'); document.body.style.paddingRight = ''; document.body.style.overflow = '';
+      }
+      document.querySelectorAll('.modal-backdrop').forEach(b => b.remove());
+    }
+    const sp = document.getElementById('splash');
+    if (sp && getComputedStyle(sp).visibility === 'hidden') sp.remove();
+  }, 800);
 
   setTimeout(pintarBotonSonido, 500);
   return { jaque, online, pedirSync, reloj, marcar, animar, setLegales, sonido, alternarSonido, pintarBotonSonido, deseleccionar };

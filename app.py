@@ -1209,14 +1209,20 @@ def initialize_board():
                     # Negras: tablero girado 180 grados (como al sentarse del otro lado).
                     grid[board.size[1] - y - 1][board.size[0] - x - 1] = scope
 
-        for index in range(board.size[1]):
-            number = board.size[1] - index if session_data.own_game else index + 1
-            grid[index].insert(0, put_text(str(number)))
-        files = [chr(index + 65) for index in range(board.size[0])]
-        if not session_data.own_game:
-            files.reverse()
-        grid.insert(0, [put_text()] + [put_text(f) for f in files])
+        # coordenadas dentro de las casillas del borde (como en chess.com): ganan espacio en el celular
+        for fila in range(board.size[1]):
+            for col in range(board.size[0]):
+                celda_ = grid[fila][col]
+                if celda_ is None:
+                    continue
+                if col == 0:
+                    numero = board.size[1] - fila if session_data.own_game else fila + 1
+                    celda_.style(f'--rk:"{numero}"')
+                if fila == board.size[1] - 1:
+                    letra = "abcdefgh"[col] if session_data.own_game else "abcdefgh"[board.size[0] - 1 - col]
+                    celda_.style(f'--fl:"{letra}"')
 
+        grid.insert(0, [put_text("") for _ in range(board.size[0])])   # put_table usa la 1a fila como encabezado: se oculta
         put_table(grid).style("text-align: center")
 
     session_data.last_board_pieces = get_board_strings(board)
