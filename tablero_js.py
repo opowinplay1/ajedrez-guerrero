@@ -115,24 +115,63 @@ window.AG = (function () {
     if (!sel) return null;
     return (legales[clave(sel[0], sel[1])] || []).find(m => m[0] === tx && m[1] === ty) || null;
   }
-  function optimista(fx, fy, tx, ty, jugada) {
+  const DUR = 170;
+  // pieza que se desliza de una casilla a otra (sin esperar al servidor)
+  function deslizar(bg, desde, hasta, dur) {
+    const o = document.createElement('div');
+    o.className = 'ag-optimista'; o.style.backgroundImage = bg;
+    hasta.appendChild(o);
+    if (desde && dur) {
+      const ra = desde.getBoundingClientRect(), rb = hasta.getBoundingClientRect();
+      o.style.transform = 'translate(' + (ra.left - rb.left) + 'px,' + (ra.top - rb.top) + 'px)';
+      o.style.zIndex = 5;
+      o.getBoundingClientRect();
+      o.style.transition = 'transform ' + dur + 'ms cubic-bezier(.25,.85,.3,1)';
+      o.style.transform = 'translate(0,0)';
+      setTimeout(() => { o.style.zIndex = ''; }, dur);
+    }
+    return o;
+  }
+  function capturada(c) {             // la pieza comida se encoge y se desvanece
+    const i = imagenDe(c); if (!i) return;
+    const bg = getComputedStyle(i).backgroundImage;
+    i.style.visibility = 'hidden';
+    const o = document.createElement('div');
+    o.className = 'ag-capturada'; o.style.backgroundImage = bg;
+    c.appendChild(o);
+    setTimeout(() => o.remove(), 400);
+  }
+  function moverImagen(x0, y0, x1, y1, dur) {
+    const a = celda(x0, y0), b = celda(x1, y1);
+    const i = imagenDe(a); if (!i || !b) return;
+    const bg = getComputedStyle(i).backgroundImage;
+    i.style.visibility = 'hidden';
+    deslizar(bg, a, b, dur);
+  }
+  function optimista(fx, fy, tx, ty, jugada, arrastrado) {
     const a = celda(fx, fy), b = celda(tx, ty);
     const ia = imagenDe(a); if (!ia || !b) return;
     const bg = getComputedStyle(ia).backgroundImage;
     const ib = imagenDe(b);
     const tipo = jugada && jugada[2];
+    const dur = arrastrado ? 0 : DUR;
     sonido(tipo === 'empuje' || tipo === 'arrastre' || tipo === 'castle' ? 'especial' : (ib || tipo === 'ep') ? 'captura' : 'mover');
+    const s = tx > fx ? 1 : -1;
+    if (tipo === 'empuje') moverImagen(tx, ty, tx + s, ty, DUR + 40);         // el peon empujado
+    else if (tipo === 'castle') moverImagen(tx > fx ? 7 : 0, fy, tx > fx ? 5 : 3, fy, DUR + 40);
+    else if (tipo === 'ep') capturada(celda(tx, fy));
+    else if (ib && tipo !== 'arrastre') capturada(b);
     ia.style.visibility = 'hidden';
-    if (ib) ib.style.visibility = 'hidden';
-    const o = document.createElement('div');
-    o.className = 'ag-optimista'; o.style.backgroundImage = bg;
-    b.appendChild(o);
+    deslizar(bg, a, b, dur);
+    if (tipo === 'arrastre') moverImagen(fx - s, fy, fx, fy, DUR + 40);      // el peon arrastrado
     marcar('ag-ultima', [[fx, fy], [tx, ty]]);
+    marcar('ag-jaque', []);
     ultimoLocal = Date.now();
     legales = {};
     relojLocal();
     vigilarOptimista();
   }
+  function jaque(pos) { marcar('ag-jaque', pos ? [pos] : []); }
   function clickProgramado(c) {
     const b = boton(c); if (!b) return;
     pasar = true; b.click(); pasar = false;
@@ -236,7 +275,7 @@ window.AG = (function () {
     if (!j) return;                          // soltada fuera: queda seleccionada
     deseleccionar();
     clickProgramado(t);
-    optimista(a.x0, a.y0, x, y, j);
+    optimista(a.x0, a.y0, x, y, j, true);
   });
   document.addEventListener('pointercancel', () => {
     if (d && d.g) { d.g.remove(); d.img.style.opacity = ''; }
@@ -254,13 +293,13 @@ window.AG = (function () {
       const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
       const g = document.createElement('div');
       g.style.cssText = 'position:fixed;left:' + ra.left + 'px;top:' + ra.top + 'px;width:' + rb.width + 'px;height:' + rb.height +
-        'px;background:' + bg + ' center/100% no-repeat;z-index:9999;pointer-events:none;transition:transform .16s cubic-bezier(.2,.8,.2,1);';
+        'px;background:' + bg + ' center/100% no-repeat;z-index:9999;pointer-events:none;transition:transform .2s cubic-bezier(.25,.85,.3,1);filter:drop-shadow(0 6px 6px rgba(0,0,0,.35));';
       document.body.appendChild(g);
       el.style.visibility = 'hidden';
       requestAnimationFrame(() => requestAnimationFrame(() => {
         g.style.transform = 'translate(' + (rb.left - ra.left) + 'px,' + (rb.top - ra.top) + 'px)';
       }));
-      setTimeout(() => { g.remove(); el.style.visibility = ''; }, 190);
+      setTimeout(() => { g.remove(); el.style.visibility = ''; }, 215);
     });
   }
   function setLegales(mapa, premov) {
@@ -376,6 +415,7 @@ window.AG = (function () {
       grid.querySelectorAll('.bav-op').forEach(o => o.classList.toggle('activo', o.dataset.v === v));
       const t = tpl.querySelector('[data-nivel="' + v + '"] .grande');
       vista.innerHTML = t ? t.innerHTML : '';
+      const tj = vista.firstElementChild; if (tj) { tj.classList.remove('entra'); void tj.offsetWidth; tj.classList.add('entra'); }
     }
     tpl.querySelectorAll('[data-nivel]').forEach(n => {
       const v = n.dataset.nivel;
@@ -392,6 +432,6 @@ window.AG = (function () {
   setInterval(montarPicker, 400);
 
   setTimeout(pintarBotonSonido, 500);
-  return { online, pedirSync, reloj, marcar, animar, setLegales, sonido, alternarSonido, pintarBotonSonido, deseleccionar };
+  return { jaque, online, pedirSync, reloj, marcar, animar, setLegales, sonido, alternarSonido, pintarBotonSonido, deseleccionar };
 })();
 """

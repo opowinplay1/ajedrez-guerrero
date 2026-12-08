@@ -162,6 +162,12 @@ footer {display: none !important;}
 #pywebio-scope-board button:focus {box-shadow: none !important; outline: none;}
 .ag-ultima {box-shadow: inset 0 0 0 999px rgba(255, 210, 70, .42);}
 .ag-sel {box-shadow: inset 0 0 0 999px rgba(110, 190, 80, .5);}
+.ag-jaque {background-image: radial-gradient(circle, rgba(255,40,30,.95) 0%, rgba(230,30,20,.55) 40%, transparent 72%) !important;
+  animation: ag-jaque-pulso 1.1s ease-in-out infinite;}
+@keyframes ag-jaque-pulso {50% {filter: brightness(1.25);}}
+.ag-capturada {position:absolute; inset:0; pointer-events:none; background-size:100%; background-repeat:no-repeat; background-position:center;
+  animation: ag-comida .35s ease-in forwards;}
+@keyframes ag-comida {to {transform: scale(.4) rotate(-12deg); opacity: 0;}}
 .ag-pre {box-shadow: inset 0 0 0 999px rgba(214, 72, 58, .5) !important;}
 #pywebio-scope-board [id$="-move-option"] button:hover {box-shadow: inset 0 0 0 4px rgba(255,255,255,.55) !important;}
 
@@ -754,7 +760,11 @@ def on_after_move(event: AfterMoveEvent):
     if session_data.game.result is None or not session_data.game.result.startswith("¡Jaque mate"):
         run_js(f"AG.sonido('{tipo}', true)")
     if hay_jaque:
+        rey = estado.b.index("K" if estado.turno == "w" else "k")
+        run_js(f"AG.jaque([{rey % 8}, {rey // 8}])")
         toast("¡Jaque!", position="top", duration=2, color="error")
+    else:
+        run_js("AG.jaque(null)")
 
 
 def on_after_turn_change(event: AfterTurnChangeEvent):
