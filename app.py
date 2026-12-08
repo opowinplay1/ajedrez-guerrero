@@ -33,6 +33,7 @@ from tablero_js import JS as TABLERO_JS
 import threading
 from bot import NIVELES, legales_de_tablero, en_jaque, opcion_rapida, desde_chessmaker
 import json
+from avatares import avatar, plantillas, nombre_bot, CSS as CSS_AVATARES
 from reloj import Reloj, TIEMPOS, VALORES, ETIQUETAS, texto_corto
 from chessmaker.events import EventPriority
 
@@ -161,6 +162,7 @@ footer {display: none !important;}
 #pywebio-scope-board button:focus {box-shadow: none !important; outline: none;}
 .ag-ultima {box-shadow: inset 0 0 0 999px rgba(255, 210, 70, .42);}
 .ag-sel {box-shadow: inset 0 0 0 999px rgba(110, 190, 80, .5);}
+.ag-pre {box-shadow: inset 0 0 0 999px rgba(214, 72, 58, .5) !important;}
 #pywebio-scope-board [id$="-move-option"] button:hover {box-shadow: inset 0 0 0 4px rgba(255,255,255,.55) !important;}
 
 
@@ -430,7 +432,7 @@ def put_hero():
         f'<div class="hero"><div class="hero-icono"><img src="{icono}" alt="Guerrero"></div>'
         '<div class="hero-titulo">Ajedrez Guerrero</div>'
         '<div class="hero-sub">Ajedrez clásico con Guerreros que empujan y arrastran peones</div>'
-        + ONLINE_HTML + '</div>'
+        + ONLINE_HTML + '</div>' + plantillas(NIVELES, PIECE_URLS)
     )
 
 
@@ -598,7 +600,12 @@ def enviar_legales():
             mapa_js.setdefault(f"{origen[0]},{origen[1]}", []).append([d % 8, d // 8, j[2], j[3]])
     session_data.legales = mapa
     session_data.sel = None
-    run_js(f"AG.setLegales({json.dumps(mapa_js)})")
+    # pre-move: mientras juega el rival, el cliente puede dejar preparada una jugada con estas piezas
+    premov = []
+    game = session_data.game
+    if not mapa and game is not None and game.result is None and session_data.player:
+        premov = [[p.position.x, p.position.y] for p in game.board.get_player_pieces(session_data.player)]
+    run_js(f"AG.setLegales({json.dumps(mapa_js)}, {json.dumps(premov)})")
 
 
 def on_square_click(position: Position):
@@ -799,7 +806,7 @@ def nombre_lado(lado: str) -> str:
     color = "Blancas" if lado == "w" else "Negras"
     if session_data.vs_bot:
         humano = "w" if jugador.name == "white" else "b"
-        return "Tú" if lado == humano else "Bot"
+        return "Tú" if lado == humano else avatar(session_data.config.get("nivel", "600"), PIECE_URLS, 24) + nombre_bot(session_data.config.get("nivel", "600"))
     if jugador:  # online
         mio = "w" if jugador.name == "white" else "b"
         return "Tú" if lado == mio else "Rival"
@@ -1164,7 +1171,7 @@ def new_game(game_factory: Callable[..., Game], options: list[str], mode: str, p
     if mode in (MODES[1], MODES[2]):
         put_scope("espera", content=[put_html(ESPERA_HTML)])
     if bot_player is not None:
-        put_html(f'<div class="bot-info"><span class="ic">{svg("bot")}</span><span>Contra el bot · nivel <b>{nivel}</b> · {texto_corto(tiempo)}</span></div>')
+        put_html(f'<div class="bot-info">{avatar(nivel, PIECE_URLS, 40)}<span>Contra <b>{nombre_bot(nivel)}</b> · Elo {"2000" if nivel == "Guerrero" else nivel} · {texto_corto(tiempo)}</span></div>')
 
     if game.reloj is not None and bot_player is None:
         put_html(f'<div class="bot-info"><span class="ic">{svg("reloj")}</span><span>Partida de <b>{texto_corto(tiempo)}</b></span></div>')
@@ -1192,7 +1199,7 @@ def start_pywebio_chess_server(
     @config(
         title="Ajedrez Guerrero",
         description="Ajedrez Guerrero: ajedrez con Guerreros que empujan y arrastran peones.",
-        css_style=CSS,
+        css_style=CSS + CSS_AVATARES,
         js_code=TABLERO_JS,
     )
     def main():
@@ -1237,8 +1244,8 @@ def start_pywebio_chess_server(
         put_hero()
         campos = [
             radio("Modo de juego", MODES, name="mode", value=MODES[0]),
-            select("Nivel del bot", NIVELES, name="nivel", value="600",
-                   help_text="Elo aproximado. \"Guerrero\" es el nivel máximo."),
+            select("Elige tu rival", NIVELES, name="nivel", value="600",
+                   help_text="Cuanto más fuerte el bot, más intensa su aura."),
             select("Tiempo", [{"label": e, "value": v} for v, e in TIEMPOS], name="tiempo", value="10+0",
                    help_text="Minutos por jugador | segundos que se suman en cada jugada."),
             radio("Juegas con", ["Blancas", "Negras"], name="color", value="Blancas", inline=True),

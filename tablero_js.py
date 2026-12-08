@@ -16,6 +16,9 @@ window.AG = (function () {
   let ultimoLocal = 0;       // momento de la ultima jugada hecha en esta pantalla
   let pasar = false;         // deja pasar un click programado sin procesarlo
   let suprimir = false;
+  let premovibles = {};       // casillas con piezas propias mientras juega el rival
+  let presel = null;         // pieza elegida para el pre-move
+  let premove = null;        // [fx, fy, tx, ty] pendiente
 
   function imagenDe(c) {
     if (!c) return null;
@@ -135,6 +138,40 @@ window.AG = (function () {
     pasar = true; b.click(); pasar = false;
   }
 
+  function pintarPre() {
+    const c = [];
+    if (presel) c.push(presel);
+    if (premove) c.push([premove[0], premove[1]], [premove[2], premove[3]]);
+    marcar('ag-pre', c);
+  }
+  function cancelarPre() { presel = null; premove = null; pintarPre(); }
+  function clicPre(x, y) {           // devuelve true si el click se uso para el pre-move
+    if (!Object.keys(premovibles).length) return false;
+    if (premove) { cancelarPre(); return true; }
+    if (presel) {
+      if (presel[0] === x && presel[1] === y) { cancelarPre(); return true; }
+      if (premovibles[clave(x, y)]) { presel = [x, y]; pintarPre(); return true; }
+      premove = [presel[0], presel[1], x, y]; presel = null; pintarPre(); sonido('mover');
+      return true;
+    }
+    if (premovibles[clave(x, y)]) { presel = [x, y]; pintarPre(); return true; }
+    return false;
+  }
+  function ejecutarPre() {
+    const p = premove; cancelarPre();
+    const j = (legales[clave(p[0], p[1])] || []).filter(m => m[0] === p[2] && m[1] === p[3]);
+    if (!j.length) return;                            // ya no es legal: se descarta
+    const a = celda(p[0], p[1]), b = celda(p[2], p[3]);
+    sel = [p[0], p[1]];
+    clickProgramado(a); clickProgramado(b);
+    deseleccionar();
+    optimista(p[0], p[1], p[2], p[3], j[0]);
+  }
+
+  document.addEventListener('contextmenu', (e) => {
+    if ((presel || premove) && celdaDe(e.target)) { e.preventDefault(); cancelarPre(); }
+  });
+
   document.addEventListener('click', (e) => {
     if (pasar) return;
     if (suprimir && e.isTrusted) { e.stopPropagation(); e.preventDefault(); suprimir = false; return; }
@@ -148,6 +185,7 @@ window.AG = (function () {
       return;
     }
     deseleccionar();
+    clicPre(x, y);
   }, true);
 
   // ---------------------------------------------------------------- arrastrar y soltar
@@ -157,15 +195,17 @@ window.AG = (function () {
     const c = celdaDe(e.target);
     if (!c || !c.closest('#pywebio-scope-board')) return;
     const [x, y] = xy(c);
-    if (!legales[clave(x, y)]) return;
-    d = { c, x0: x, y0: y, img: imagenDe(c), px: e.clientX, py: e.clientY, drag: false, g: null };
+    const pre = !legales[clave(x, y)] && !!premovibles[clave(x, y)];
+    if (!legales[clave(x, y)] && !pre) return;
+    d = { c, x0: x, y0: y, img: imagenDe(c), px: e.clientX, py: e.clientY, drag: false, g: null, pre };
   });
   document.addEventListener('pointermove', (e) => {
     if (!d) return;
     if (!d.drag) {
       if (Math.hypot(e.clientX - d.px, e.clientY - d.py) < 6) return;
       d.drag = true;
-      if (!(sel && sel[0] === d.x0 && sel[1] === d.y0)) { mostrar(d.x0, d.y0); clickProgramado(d.c); }
+      if (d.pre) { premove = null; presel = [d.x0, d.y0]; pintarPre(); }
+      else if (!(sel && sel[0] === d.x0 && sel[1] === d.y0)) { mostrar(d.x0, d.y0); clickProgramado(d.c); }
       const r = d.c.getBoundingClientRect();
       d.g = document.createElement('div');
       d.g.style.cssText = 'position:fixed;width:' + r.width * 1.15 + 'px;height:' + r.height * 1.15 + 'px;background:' +
@@ -187,6 +227,11 @@ window.AG = (function () {
     const t = celdaDe(document.elementFromPoint(e.clientX, e.clientY));
     if (!t) return;
     const [x, y] = xy(t);
+    if (a.pre) {
+      if (x === a.x0 && y === a.y0) return;
+      premove = [a.x0, a.y0, x, y]; presel = null; pintarPre(); sonido('mover');
+      return;
+    }
     const j = jugadaA(x, y);
     if (!j) return;                          // soltada fuera: queda seleccionada
     deseleccionar();
@@ -218,9 +263,15 @@ window.AG = (function () {
       setTimeout(() => { g.remove(); el.style.visibility = ''; }, 190);
     });
   }
-  function setLegales(mapa) {
+  function setLegales(mapa, premov) {
     legales = mapa || {};
+    premovibles = {};
+    (premov || []).forEach(([x, y]) => { premovibles[clave(x, y)] = true; });
     if (sel && !legales[clave(sel[0], sel[1])]) deseleccionar();
+    if (Object.keys(legales).length) {
+      presel = null;
+      if (premove) setTimeout(ejecutarPre, 30); else pintarPre();
+    } else if (!Object.keys(premovibles).length) cancelarPre();
   }
 
   // ---------------------------------------------------------------- reloj
@@ -306,6 +357,39 @@ window.AG = (function () {
     clearTimeout(syncTimer);
     syncTimer = setTimeout(() => { if (document.querySelector('.ag-optimista')) pedirSync(); }, 4000);
   }
+
+  // ---------------------------------------------------------------- selector de bots con avatares
+  function montarPicker() {
+    const sel = document.querySelector('#input-container select[name="nivel"]');
+    const tpl = document.getElementById('bav-plantillas');
+    if (!sel || !tpl || sel.dataset.bav) return;
+    sel.dataset.bav = '1';
+    sel.classList.add('bav-oculto');
+    const caja = sel.closest('.bootstrap-select') || sel;
+    caja.style.display = 'none';
+    const grid = document.createElement('div'); grid.className = 'bav-picker';
+    const vista = document.createElement('div');
+    function elegir(v) {
+      Array.from(sel.options).forEach(o => { o.selected = (o.textContent.trim() === v); });
+      try { if (window.jQuery && jQuery(sel).selectpicker) jQuery(sel).selectpicker('refresh'); } catch (e) {}
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      grid.querySelectorAll('.bav-op').forEach(o => o.classList.toggle('activo', o.dataset.v === v));
+      const t = tpl.querySelector('[data-nivel="' + v + '"] .grande');
+      vista.innerHTML = t ? t.innerHTML : '';
+    }
+    tpl.querySelectorAll('[data-nivel]').forEach(n => {
+      const v = n.dataset.nivel;
+      const op = document.createElement('div'); op.className = 'bav-op'; op.dataset.v = v;
+      op.innerHTML = n.querySelector('.mini').innerHTML + '<span>' + (v === 'Guerrero' ? 'Guerrero' : v) + '</span>';
+      op.addEventListener('click', () => elegir(v));
+      grid.appendChild(op);
+    });
+    caja.insertAdjacentElement('afterend', vista);
+    caja.insertAdjacentElement('afterend', grid);
+    const actual = sel.options[sel.selectedIndex];
+    elegir(actual ? actual.textContent.trim() : '600');
+  }
+  setInterval(montarPicker, 400);
 
   setTimeout(pintarBotonSonido, 500);
   return { online, pedirSync, reloj, marcar, animar, setLegales, sonido, alternarSonido, pintarBotonSonido, deseleccionar };
