@@ -259,13 +259,25 @@ window.AG = (function () {
 
   // ---------------------------------------------------------------- en linea, latido y reconexion
   let ultimoLatido = 0, avisoMostrado = false;
-  function online(n) {
+  function online(n, cola) {
     ultimoLatido = Date.now();
+    cola = cola || 0;
     document.querySelectorAll('.ag-online').forEach(el => {
       el.querySelector('.ag-online-n').textContent = n;
       el.querySelector('.ag-online-txt').textContent = n === 1 ? 'jugador en línea' : 'jugadores en línea';
       el.classList.toggle('hay', n > 0);
+      const c = el.querySelector('.ag-cola-n'); if (c) c.textContent = cola;
+      el.classList.toggle('cola', cola > 0);
     });
+    // etiqueta en la opcion "Online: partida abierta"
+    const radio = document.querySelector('#input-container input[name="mode"][idx="2"]');
+    const label = radio && radio.closest('label');
+    if (label) {
+      let b = label.querySelector('.ag-cola-badge');
+      if (!b) { b = document.createElement('span'); b.className = 'ag-cola-badge'; label.appendChild(b); }
+      b.textContent = cola === 1 ? '1 esperando rival' : cola + ' esperando rival';
+      b.classList.toggle('hay', cola > 0);
+    }
     if (avisoMostrado) { avisoMostrado = false; const o = document.getElementById('ag-desconectado'); if (o) o.classList.remove('ver'); }
   }
   function aviso() {

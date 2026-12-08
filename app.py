@@ -196,6 +196,13 @@ footer {display: none !important;}
 
 
 /* Jugadores en linea y conexion */
+.ag-cola-sep {margin:0 6px; opacity:.5;}
+.ag-cola-ico {width:14px; height:14px; margin-right:4px; display:inline-block;}
+.ag-online.cola .ag-cola-n {color:#f0c27b;}
+.ag-cola-badge {margin-left:auto; font-size:12px; font-weight:800; padding:2px 9px; border-radius:20px;
+  background:#efe3cc; color:#7a5a2c; white-space:nowrap;}
+.ag-cola-badge.hay {background:#4cd964; color:#0f3d18;}
+
 #pywebio-scope-ag-sync {display:none !important;}
 .ag-online {display:flex; align-items:center; justify-content:center; gap:4px; margin:10px auto 0; font-size:14px; color:#d9c39a;}
 h1 + .ag-online, .ag-online {width:fit-content; padding:4px 12px; border-radius:20px; background:rgba(0,0,0,.25);}
@@ -290,6 +297,7 @@ CSS += "\n".join([
     css_icono('#pywebio-scope-acciones .btn-dark::before, #pywebio-scope-fin-botones .btn-dark::before', "casa"),
     css_icono('#input-container button[name="public_games"]::before', "espadas"),
     css_icono('.btn-sonido .ag-ico-sonido::before', "sonido"),
+    css_icono('.ag-cola-ico::before', "espadas", "14px"),
     css_icono('.btn-sonido.apagado .ag-ico-sonido::before', "silencio"),
     _imagen_css('.espera-pieza::before', PIECE_URLS["Guerrero"][0], "1.3em"),
     """
@@ -362,7 +370,25 @@ def put_splash():
 SESIONES = set()
 SESIONES_LOCK = threading.Lock()
 ONLINE_HTML = ('<div class="ag-online"><span class="ag-online-punto"></span>'
-               '<b class="ag-online-n">0</b>&nbsp;<span class="ag-online-txt">jugadores en línea</span></div>')
+               '<b class="ag-online-n">0</b>&nbsp;<span class="ag-online-txt">jugadores en línea</span>'
+               '<span class="ag-cola-sep">·</span><span class="ag-cola-ico"></span>'
+               '<b class="ag-cola-n">0</b>&nbsp;<span class="ag-cola-txt">en cola</span></div>')
+
+
+def partidas_en_cola() -> list:
+    """Partidas abiertas que siguen esperando rival (la mas antigua primero). Limpia las que ya no sirven."""
+    vivas = []
+    for game_id, (creada, cg) in list(public_games.items()):
+        try:
+            creador_fuera = not cg.sessions or cg.sessions[0].closed()
+        except Exception:
+            creador_fuera = True
+        if creador_fuera or len(cg.sessions) >= 2 or cg.game.result is not None or time.time() - creada > 15 * 60:
+            public_games.pop(game_id, None)
+            continue
+        vivas.append((creada, game_id, cg))
+    vivas.sort(key=lambda t: t[0])
+    return vivas
 
 
 def contar_online() -> int:
@@ -377,7 +403,7 @@ def latido(sesion):
         try:
             if sesion.closed():
                 return
-            run_js(f"AG.online({contar_online()})")
+            run_js(f"AG.online({contar_online()}, {len(partidas_en_cola())})")
         except Exception:
             return
         time.sleep(4)
@@ -1173,12 +1199,7 @@ def start_pywebio_chess_server(
         registrar_sesion()
         if not get_query("p"):
             put_splash()
-        games_to_remove = []
-        for game_id, (time_created, game) in public_games.items():
-            if time.time() - time_created > 5 * 60:
-                games_to_remove.append(game_id)
-        for game_id in games_to_remove:
-            public_games.pop(game_id)
+        partidas_en_cola()
 
         if get_query("nueva"):
             try:
@@ -1234,9 +1255,25 @@ def start_pywebio_chess_server(
         remove("inicio")
 
         if form_result.get("public_games") is not None:
-            public_games.pop(form_result["public_games"])
-            join_game(form_result["public_games"])
-            return
+            if form_result["public_games"] in public_games:
+                public_games.pop(form_result["public_games"])
+                join_game(form_result["public_games"])
+                return
+            toast("Esa partida ya no está disponible. Te pusimos en la cola.", position="top", color="warn", duration=4)
+            form_result["mode"] = MODES[2]
+
+        if form_result["mode"] == MODES[2]:
+            cola = partidas_en_cola()
+            if cola:
+                def tiempo_de(cg):
+                    reloj = getattr(cg.game, "reloj", None)
+                    return reloj.valor if reloj else "0"
+                iguales = [t for t in cola if tiempo_de(t[2]) == form_result["tiempo"]]
+                _, game_id, cg = (iguales or cola)[0]   # mismo tiempo si hay; si no, la que lleva mas esperando
+                public_games.pop(game_id, None)
+                toast(f"¡Rival encontrado! Partida de {texto_corto(tiempo_de(cg))}", position="top", color="success", duration=4)
+                join_game(game_id)
+                return
 
         new_game(game_factory, [], form_result["mode"], piece_urls,
                  nivel=form_result["nivel"], color=form_result["color"].split(" ")[-1],
