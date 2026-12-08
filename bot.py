@@ -267,30 +267,82 @@ def jugadas_legales(e):
 
 
 # ---------------------------------------------------------------- evaluacion
+# Bonus de peon pasado segun cuanto ha avanzado (0 = casilla inicial)
+PASADO = [0, 12, 20, 35, 60, 95, 140, 0]
+
+
 def evaluar(e):
-    """Puntaje desde el punto de vista del bando que mueve."""
+    """Puntaje desde el punto de vista del bando que mueve.
+
+    Ademas de material y posicion, valora lo que hace especial al Guerrero:
+    peones pasados (el Guerrero puede llevar un peon a una columna libre),
+    estructura de peones, y Guerreros con maniobras disponibles junto a sus peones."""
     s = 0
     b = e.b
+    # columnas con peones (P y G cuentan como peones) y fila mas adelantada/atrasada por columna
+    col_w = [0] * 8
+    col_b = [0] * 8
+    for sq in range(64):
+        p = b[sq]
+        if p in ("P", "G"):
+            col_w[sq % 8] += 1
+        elif p in ("p", "g"):
+            col_b[sq % 8] += 1
     for sq in range(64):
         p = b[sq]
         if not p:
             continue
         t = p.upper()
         v = VALOR[t]
-        y = sq // 8
+        x, y = sq % 8, sq // 8
+        blanca = p.isupper()
         if t in "PG":
-            avance = (6 - y) if p.isupper() else (y - 1)
+            avance = (6 - y) if blanca else (y - 1)
             v += avance * 6
-            if 2 <= sq % 8 <= 5:
+            if 2 <= x <= 5:
                 v += 4
+            propias = col_w if blanca else col_b
+            rivales = col_b if blanca else col_w
+            if propias[x] > 1:
+                v -= 12                      # doblado
+            if (x == 0 or not propias[x - 1]) and (x == 7 or not propias[x + 1]):
+                v -= 10                      # aislado
+            # pasado: ningun peon rival delante en su columna ni en las vecinas
+            pasado = True
+            for cx in (x - 1, x, x + 1):
+                if 0 <= cx <= 7 and rivales[cx]:
+                    rango = range(y - 1, -1, -1) if blanca else range(y + 1, 8)
+                    for cy in rango:
+                        q = b[cy * 8 + cx]
+                        if q and q.upper() in "PG" and q.isupper() != blanca:
+                            pasado = False
+                            break
+                    if not pasado:
+                        break
+            if pasado:
+                v += PASADO[max(0, min(7, avance))]
+            if t == "G":
+                # un Guerrero vale mas cuando tiene peones propios al lado para maniobrar
+                for dx in (-1, 1):
+                    nx = x + dx
+                    if 0 <= nx <= 7:
+                        q = b[y * 8 + nx]
+                        if q and q.upper() == "P" and q.isupper() == blanca:
+                            v += 8
+                            fx = nx + dx          # hay espacio para empujar
+                            if 0 <= fx <= 7 and not b[y * 8 + fx]:
+                                v += 6
+                            ax = x - dx           # hay espacio para arrastrar
+                            if 0 <= ax <= 7 and not b[y * 8 + ax]:
+                                v += 4
         elif t in "NB":
             v += CENTRO[sq] * 8
         elif t == "Q":
             v += CENTRO[sq] * 2
         elif t == "K":
-            fila_base = 7 if p.isupper() else 0
+            fila_base = 7 if blanca else 0
             v += 15 if y == fila_base else -10
-        s += v if p.isupper() else -v
+        s += v if blanca else -v
     return s if e.turno == "w" else -s
 
 
@@ -304,6 +356,19 @@ def _orden(e, j):
         puntaje += 9000
     if tipo == "ep":
         puntaje += 900
+    if tipo in ("empuje", "arrastre"):
+        puntaje += 60          # probar pronto las maniobras del Guerrero
+        b = e.b
+        a_peon = d + (1 if d % 8 > a % 8 else -1) if tipo == "empuje" else a - (1 if d % 8 > a % 8 else -1)
+        # mejor aun si el peon que se mueve estaba atacado por un peon rival
+        y, x = a_peon // 8, a_peon % 8
+        dy = -1 if es_blanca(b[a]) else 1
+        for dx in (-1, 1):
+            nx, ny = x + dx, y + dy
+            if 0 <= nx <= 7 and 0 <= ny <= 7:
+                q = b[ny * 8 + nx]
+                if q and q.upper() in "PG" and es_blanca(q) != es_blanca(b[a]):
+                    puntaje += 200
     return -puntaje
 
 
@@ -382,13 +447,20 @@ class Buscador:
 
 
 # ---------------------------------------------------------------- niveles
-NIVELES = [str(n) for n in range(100, 1300, 100)] + ["Guerrero"]
+NIVELES = [str(n) for n in range(100, 2100, 100)] + ["Guerrero"]
 
 
 def _config(nivel):
-    if nivel == "Guerrero":
-        return dict(azar=0.0, prof_max=6, tiempo=2.5, ruido=0)
-    n = int(nivel)
+    n = 2000 if nivel == "Guerrero" else int(nivel)   # Guerrero = la maxima fuerza, igual que 2000
+    if n >= 2000:
+        # 2000: sin azar ni despistes, busca lo mas hondo posible -> siempre su mejor jugada
+        return dict(azar=0.0, prof_max=8, tiempo=3.0, ruido=0)
+    if n > 1200:
+        # 1300..1900: cada nivel busca mas hondo, piensa mas y se despista menos
+        prof = 3 + (n - 1200) // 200                  # 1300 -> 3, 1400 -> 4, 1600 -> 5, 1800 -> 7
+        ruido = (2000 - n) // 40                      # 1300 -> 17, 1900 -> 2 centipeones
+        tiempo = 2.0 + (n - 1200) / 700               # 1300 -> 2.1 s, 1900 -> 3.0 s
+        return dict(azar=0.0, prof_max=prof, tiempo=tiempo, ruido=ruido)
     azar = max(0.0, 0.85 - n / 1300)          # 100 -> 0.77, 600 -> 0.39, 1200 -> 0.0
     prof = 1 if n <= 400 else 2 if n <= 900 else 3
     ruido = max(0, (1300 - n) // 5)           # centipeones de "despiste"
@@ -401,6 +473,9 @@ def elegir_jugada(e, nivel, limite=None):
         return None
     cfg = _config(nivel)
     if random.random() < cfg["azar"]:
+        laterales = [j for j in jugadas if j[2] in ("empuje", "arrastre")]
+        if laterales and random.random() < 0.35:
+            return random.choice(laterales)
         return random.choice(jugadas)
     jugadas.sort(key=lambda j: _orden(e, j))
     tiempo = cfg["tiempo"] if limite is None else max(0.05, min(cfg["tiempo"], limite))
