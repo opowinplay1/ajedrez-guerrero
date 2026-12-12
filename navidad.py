@@ -113,3 +113,66 @@ JS = r"""
   if (document.readyState !== 'loading') iniciar(); else document.addEventListener('DOMContentLoaded', iniciar);
 })();
 """
+
+
+def _arbol() -> str:
+    """Arbol de Navidad dibujado a mano en SVG: capas de ramas, estrella, esferas que brillan, guirnalda y regalos."""
+    esferas = [(100, 78, "#ff3b3b"), (78, 98, "#ffd23f"), (122, 102, "#3fa7ff"), (92, 124, "#ff7ad9"),
+               (116, 132, "#ff3b3b"), (68, 146, "#3fa7ff"), (138, 150, "#ffd23f"), (100, 160, "#7bffb0"),
+               (58, 178, "#ff7ad9"), (84, 186, "#ffd23f"), (122, 184, "#ff3b3b"), (146, 176, "#3fa7ff"),
+               (104, 110, "#ffd23f"), (86, 160, "#ff3b3b")]
+    bolas = "".join(
+        f'<g class="esfera" style="animation-delay:{(i % 5) * .35:.2f}s"><circle cx="{x}" cy="{y}" r="5.2" fill="{c}"/>'
+        f'<circle cx="{x - 1.8}" cy="{y - 1.8}" r="1.6" fill="#fff" opacity=".75"/></g>'
+        for i, (x, y, c) in enumerate(esferas))
+    luces = "".join(
+        f'<circle class="foco" cx="{x}" cy="{y}" r="2.3" fill="{c}" style="animation-delay:{(i % 4) * .3:.1f}s"/>'
+        for i, (x, y, c) in enumerate([(70, 116, "#fff3a0"), (84, 113, "#fff3a0"), (98, 110, "#fff3a0"), (112, 108, "#fff3a0"),
+                                       (126, 106, "#fff3a0"), (60, 166, "#fff3a0"), (76, 162, "#fff3a0"), (92, 158, "#fff3a0"),
+                                       (108, 155, "#fff3a0"), (124, 152, "#fff3a0"), (140, 149, "#fff3a0")]))
+    return f'''<svg class="arbol" viewBox="0 0 200 250" xmlns="http://www.w3.org/2000/svg" aria-label="Arbol de Navidad">
+<defs>
+ <linearGradient id="ramas" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3fae5a"/><stop offset="1" stop-color="#1c6b34"/></linearGradient>
+ <linearGradient id="ramas2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2f9a4c"/><stop offset="1" stop-color="#14532a"/></linearGradient>
+ <radialGradient id="brillo"><stop offset="0" stop-color="#fff6b0"/><stop offset=".45" stop-color="#ffd23f" stop-opacity=".7"/><stop offset="1" stop-color="#ffd23f" stop-opacity="0"/></radialGradient>
+</defs>
+<ellipse cx="100" cy="232" rx="70" ry="9" fill="#000" opacity=".35"/>
+<rect x="90" y="200" width="20" height="28" rx="3" fill="#7a4a24"/><rect x="90" y="200" width="8" height="28" rx="3" fill="#94592b"/>
+<path d="M100 120 L170 212 Q100 224 30 212 Z" fill="url(#ramas2)"/>
+<path d="M100 120 L170 212 Q135 206 100 214 Q65 206 30 212 Z" fill="url(#ramas)" opacity=".85"/>
+<path d="M100 74 L152 160 Q100 172 48 160 Z" fill="url(#ramas2)"/>
+<path d="M100 74 L152 160 Q126 154 100 162 Q74 154 48 160 Z" fill="url(#ramas)" opacity=".85"/>
+<path d="M100 34 L134 104 Q100 114 66 104 Z" fill="url(#ramas2)"/>
+<path d="M100 34 L134 104 Q117 99 100 106 Q83 99 66 104 Z" fill="url(#ramas)" opacity=".85"/>
+<path d="M62 120 Q100 104 134 104 M52 172 Q100 150 146 146" fill="none" stroke="#ffd98f" stroke-width="2" stroke-dasharray="3 4" opacity=".9"/>
+{luces}
+{bolas}
+<circle class="halo" cx="100" cy="30" r="26" fill="url(#brillo)"/>
+<path class="estrella" d="M100 14 L105 26 L118 27 L108 35 L111 48 L100 41 L89 48 L92 35 L82 27 L95 26 Z" fill="#ffd23f" stroke="#fff3a0" stroke-width="1.5"/>
+<g transform="translate(32 206)"><rect width="30" height="24" rx="2" fill="#c62828"/><rect x="12" width="6" height="24" fill="#ffd23f"/><rect y="6" width="30" height="5" fill="#ffd23f"/>
+ <path d="M15 6 q-8 -10 -12 -2 q4 4 12 2 q8 -10 12 -2 q-4 4 -12 2" fill="#ffd23f"/></g>
+<g transform="translate(140 212)"><rect width="26" height="18" rx="2" fill="#1e88e5"/><rect x="10" width="5" height="18" fill="#fff"/><rect y="6" width="26" height="4" fill="#fff"/></g>
+</svg>'''
+
+
+ARBOL = _arbol()
+
+CSS_ARBOL = """
+#splash .escena, .escena {position: relative; width: 230px; height: 250px; display: flex; align-items: flex-end; justify-content: center;
+  animation: aparecer .9s ease both;}
+.escena .arbol {width: 200px; height: 250px; filter: drop-shadow(0 0 18px rgba(255,210,80,.35)); animation: arbol-mece 4s ease-in-out infinite;
+  transform-origin: 50% 95%;}
+.escena .pieza-junto {position: absolute; right: -6px; bottom: 4px; width: 78px !important; height: 78px !important;
+  filter: drop-shadow(0 0 14px rgba(255,205,120,.85)); animation: flotar 2.2s ease-in-out infinite;}
+.arbol .estrella {transform-origin: 100px 31px; animation: estrella 1.8s ease-in-out infinite;}
+.arbol .halo {transform-origin: 100px 30px; animation: halo 1.8s ease-in-out infinite;}
+.arbol .esfera {animation: esfera 2s ease-in-out infinite;}
+.arbol .foco {animation: foco 1.2s ease-in-out infinite;}
+@keyframes arbol-mece {0%, 100% {transform: rotate(-1.2deg);} 50% {transform: rotate(1.2deg);}}
+@keyframes estrella {0%, 100% {transform: scale(1) rotate(0);} 50% {transform: scale(1.15) rotate(8deg);}}
+@keyframes halo {0%, 100% {opacity: .55; transform: scale(.9);} 50% {opacity: 1; transform: scale(1.2);}}
+@keyframes esfera {0%, 100% {filter: brightness(1);} 50% {filter: brightness(1.5) drop-shadow(0 0 4px #fff);}}
+@keyframes foco {0%, 100% {opacity: 1;} 50% {opacity: .25;}}
+@media (max-height: 640px) {.escena {transform: scale(.8);}}
+"""
+CSS += CSS_ARBOL

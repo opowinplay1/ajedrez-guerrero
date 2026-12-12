@@ -36,7 +36,7 @@ import json
 from avatares import avatar, plantillas, nombre_bot, CSS as CSS_AVATARES
 import revision
 from inicio_css import CSS as CSS_INICIO
-from navidad import NAVIDAD, CHIP as CHIP_NAVIDAD, CSS as CSS_NAVIDAD, JS as JS_NAVIDAD
+from navidad import NAVIDAD, ARBOL, CHIP as CHIP_NAVIDAD, CSS as CSS_NAVIDAD, JS as JS_NAVIDAD
 from reloj import Reloj, TIEMPOS, VALORES, ETIQUETAS, texto_corto
 from chessmaker.events import EventPriority
 
@@ -408,7 +408,8 @@ Para jugar: toca una pieza y luego la casilla resaltada. Las maniobras aparecen 
 def put_splash():
     icono = PIECE_URLS["Guerrero"][0].strip("'")
     put_html(
-        f'<div id="splash"><img class="pieza" src="{icono}" alt="Guerrero">'
+        (f'<div id="splash"><div class="escena">{ARBOL}<img class="pieza pieza-junto" src="{icono}" alt="Guerrero"></div>'
+         if NAVIDAD else f'<div id="splash"><img class="pieza" src="{icono}" alt="Guerrero">') +
         '<h1>Ajedrez Guerrero</h1>' + ('<div class="navidad">¡Feliz Navidad!</div>' if NAVIDAD else '') +
         '<div class="sub">Preparando el tablero...</div>'
         '<div class="barra"><div></div></div></div>'
