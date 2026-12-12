@@ -313,8 +313,6 @@ REPO_URL = os.environ.get("REPO_URL", "")
 
 def _data_uri(file_name: str) -> str:
     clave = file_name.removesuffix(".svg")
-    if NAVIDAD and clave + "_navidad" in PIEZAS:
-        clave += "_navidad"          # en Navidad el Guerrero lleva gorro
     data = base64.b64encode(PIEZAS[clave].encode()).decode()
     return f"'data:image/svg+xml;base64,{data}'"
 
