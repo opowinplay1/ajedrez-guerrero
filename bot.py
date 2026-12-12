@@ -377,15 +377,40 @@ class SinTiempo(Exception):
 
 
 class Buscador:
+    """Alfa-beta con tabla de transposicion, jugadas asesinas e historial: ve mas hondo en el mismo tiempo."""
+    EXACTO, COTA_INF, COTA_SUP = 0, 1, 2
+
     def __init__(self, limite_s, ruido=0):
         self.fin = time.time() + limite_s
         self.ruido = ruido
         self.nodos = 0
+        self.tt = {}
+        self.asesinas = {}
+        self.historial = {}
 
     def revisar(self):
         self.nodos += 1
         if self.nodos % 512 == 0 and time.time() > self.fin:
             raise SinTiempo
+
+    @staticmethod
+    def _clave(e):
+        return ("".join(c or "." for c in e.b), e.turno, "".join(sorted(e.enroques)), e.ep)
+
+    def _ordenar(self, e, jugadas, ply, tt_mejor):
+        asesinas = self.asesinas.get(ply, ())
+        hist = self.historial
+
+        def puntaje(j):
+            if j == tt_mejor:
+                return -10 ** 7
+            p = _orden(e, j)
+            if p == 0 or p > -50:                 # jugada tranquila
+                if j in asesinas:
+                    p -= 5000
+                p -= hist.get((j[0], j[1]), 0)
+            return p
+        jugadas.sort(key=puntaje)
 
     def quiescencia(self, e, alfa, beta, prof=0):
         self.revisar()
@@ -393,7 +418,7 @@ class Buscador:
         if quieto >= beta:
             return quieto
         alfa = max(alfa, quieto)
-        if prof > 4:
+        if prof > 5:
             return quieto
         capturas = [j for j in pseudo_jugadas(e) if e.b[j[1]] or j[2] == "ep" or j[3] == "Q"]
         capturas.sort(key=lambda j: _orden(e, j))
@@ -407,28 +432,54 @@ class Buscador:
             alfa = max(alfa, v)
         return alfa
 
-    def negamax(self, e, prof, alfa, beta, ply):
+    def negamax(self, e, prof, alfa, beta, ply, extensiones=0):
         self.revisar()
+        jaque = en_jaque(e)
+        if jaque and extensiones < 3:            # en jaque se mira una jugada mas
+            prof += 1
+            extensiones += 1
         if prof <= 0:
             return self.quiescencia(e, alfa, beta)
+        alfa0 = alfa
+        clave = self._clave(e)
+        entrada = self.tt.get(clave)
+        tt_mejor = None
+        if entrada is not None:
+            p_tt, v_tt, tipo_tt, tt_mejor = entrada
+            if p_tt >= prof and abs(v_tt) < MATE - 500:
+                if tipo_tt == self.EXACTO:
+                    return v_tt
+                if tipo_tt == self.COTA_INF and v_tt >= beta:
+                    return v_tt
+                if tipo_tt == self.COTA_SUP and v_tt <= alfa:
+                    return v_tt
         jugadas = pseudo_jugadas(e)
-        jugadas.sort(key=lambda j: _orden(e, j))
+        self._ordenar(e, jugadas, ply, tt_mejor)
         hubo = False
-        mejor = -MATE
+        mejor, mejor_j = -MATE, None
         for j in jugadas:
             n = mover(e, j)
             if en_jaque(n, e.turno):
                 continue
             hubo = True
-            v = -self.negamax(n, prof - 1, -beta, -alfa, ply + 1)
+            v = -self.negamax(n, prof - 1, -beta, -alfa, ply + 1, extensiones)
             if v > mejor:
-                mejor = v
+                mejor, mejor_j = v, j
             if v > alfa:
                 alfa = v
             if alfa >= beta:
+                if not e.b[j[1]] and j[2] not in ("ep",):
+                    lista = self.asesinas.setdefault(ply, [])
+                    if j not in lista:
+                        lista.insert(0, j)
+                        del lista[2:]
+                    self.historial[(j[0], j[1])] = self.historial.get((j[0], j[1]), 0) + prof * prof
                 break
         if not hubo:
-            return -(MATE - ply) if en_jaque(e) else 0
+            return -(MATE - ply) if jaque else 0
+        tipo = self.EXACTO if alfa0 < mejor < beta else (self.COTA_INF if mejor >= beta else self.COTA_SUP)
+        if len(self.tt) < 400000:
+            self.tt[clave] = (prof, mejor, tipo, mejor_j)
         return mejor
 
     def raiz(self, e, prof, jugadas):
@@ -461,9 +512,9 @@ def _config(nivel):
         ruido = (2000 - n) // 40                      # 1300 -> 17, 1900 -> 2 centipeones
         tiempo = 1.5 + (n - 1200) / 1000              # 1300 -> 1.6 s, 1900 -> 2.2 s
         return dict(azar=0.0, prof_max=prof, tiempo=tiempo, ruido=ruido)
-    azar = max(0.0, 0.85 - n / 1300)          # 100 -> 0.77, 600 -> 0.39, 1200 -> 0.0
-    prof = 1 if n <= 400 else 2 if n <= 900 else 3
-    ruido = max(0, (1300 - n) // 5)           # centipeones de "despiste"
+    azar = max(0.0, 0.72 - n / 1300)          # 100 -> 0.64, 600 -> 0.26, 1000+ -> 0.0
+    prof = 1 if n <= 300 else 2 if n <= 700 else 3
+    ruido = max(0, (1300 - n) // 6)           # centipeones de "despiste"
     return dict(azar=azar, prof_max=prof, tiempo=1.2, ruido=ruido)
 
 

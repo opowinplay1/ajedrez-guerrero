@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ajedrez Guerrero</title>
 <meta name="description" content="Ajedrez Guerrero: ajedrez con Guerreros que empujan y arrastran peones. Juega online, contra el bot o con un amigo.">
-<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0NSIgaGVpZ2h0PSI0NSIgdmlld0JveD0iMCAwIDQ1IDQ1Ij4KPGcgc3Ryb2tlPSIjMjIyIiBzdHJva2Utd2lkdGg9IjEuMSIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+CjxlbGxpcHNlIGN4PSIyMi41IiBjeT0iOC42IiByeD0iNy42IiByeT0iMS43IiBmaWxsPSIjZmZmIi8+CjxwYXRoIGZpbGw9IiNmZmYiIGQ9Ik0xNSAxMCBIMzAgTDIzLjYgMjIuNSBMMzAgMzUgSDE1IEwyMS40IDIyLjUgWiIvPgo8cGF0aCBmaWxsPSIjOGM5ZGEzIiBkPSJNMTguMyAxMi4zIEgyNi43IEwyMi41IDIwLjYgWiBNMjIuNSAyNC40IEwyNi43IDMyLjggSDE4LjMgWiIgc3Ryb2tlLXdpZHRoPSIwLjkiLz4KPHJlY3QgeD0iMTQuMiIgeT0iMzUiIHdpZHRoPSIxNi42IiBoZWlnaHQ9IjIuNCIgZmlsbD0iI2ZmZiIvPgo8cGF0aCBkPSJNMTQuNiAzNi4yIEgzMC40IiBzdHJva2Utd2lkdGg9IjAuNyIvPgo8ZWxsaXBzZSBjeD0iMjIuNSIgY3k9IjM4LjMiIHJ4PSI3LjQiIHJ5PSIxLjMiIGZpbGw9IiNmZmYiLz4KPC9nPjwvc3ZnPg==">
+<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0NSIgaGVpZ2h0PSI0NSIgdmlld0JveD0iMCAwIDQ1IDQ1Ij4KPGcgc3Ryb2tlPSIjMjIyIiBzdHJva2Utd2lkdGg9IjEuMSIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+CjxlbGxpcHNlIGN4PSIyMi41IiBjeT0iOC42IiByeD0iNy42IiByeT0iMS43IiBmaWxsPSIjZmZmIi8+CjxwYXRoIGZpbGw9IiNmZmYiIGQ9Ik0xNSAxMCBIMzAgTDIzLjYgMjIuNSBMMzAgMzUgSDE1IEwyMS40IDIyLjUgWiIvPgo8cGF0aCBmaWxsPSIjOGM5ZGEzIiBkPSJNMTguMyAxMi4zIEgyNi43IEwyMi41IDIwLjYgWiBNMjIuNSAyNC40IEwyNi43IDMyLjggSDE4LjMgWiIgc3Ryb2tlLXdpZHRoPSIwLjkiLz4KPHJlY3QgeD0iMTQuMiIgeT0iMzUiIHdpZHRoPSIxNi42IiBoZWlnaHQ9IjIuNCIgZmlsbD0iI2ZmZiIvPgo8cGF0aCBkPSJNMTQuNiAzNi4yIEgzMC40IiBzdHJva2Utd2lkdGg9IjAuNyIvPgo8ZWxsaXBzZSBjeD0iMjIuNSIgY3k9IjM4LjMiIHJ4PSI3LjQiIHJ5PSIxLjMiIGZpbGw9IiNmZmYiLz4KPC9nPgo8ZyBzdHJva2UtbGluZWpvaW49InJvdW5kIj4KPHBhdGggZD0iTTE1LjYgNy40IEMxNi4yIDMuNiAxOS42IDEuMSAyNCAxLjIgQzI4LjQgMS4zIDMxLjYgMy40IDMzLjYgNi45IEwzMS4yIDggQzMwLjQgNi40IDI5LjMgNS42IDI4LjMgNS43IEMyOS4xIDYuNiAyOS40IDcuNCAyOS40IDggWiIKIGZpbGw9IiNkNjI4MjgiIHN0cm9rZT0iIzdhMGQwZCIgc3Ryb2tlLXdpZHRoPSIwLjkiLz4KPHBhdGggZD0iTTE4LjIgNi4yIEMxOS42IDMuNiAyMi40IDIuNCAyNS4yIDIuOCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmY2YjZiIiBzdHJva2Utd2lkdGg9IjAuOSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBvcGFjaXR5PSIuOCIvPgo8cmVjdCB4PSIxNC4zIiB5PSI2LjQiIHdpZHRoPSIxNi40IiBoZWlnaHQ9IjMuNiIgcng9IjEuOCIgZmlsbD0iI2ZmZiIgc3Ryb2tlPSIjOWFhNWFiIiBzdHJva2Utd2lkdGg9IjAuOCIvPgo8Y2lyY2xlIGN4PSIzMy40IiBjeT0iNy4zIiByPSIyLjMiIGZpbGw9IiNmZmYiIHN0cm9rZT0iIzlhYTVhYiIgc3Ryb2tlLXdpZHRoPSIwLjgiLz4KPC9nPjwvc3ZnPg==">
 <style>
   html, body {margin:0; height:100%; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;}
   #splash {
@@ -26,6 +26,9 @@
     animation: aparecer 1.1s ease .4s both;}
   .sub .dots span {animation: punto 1.4s infinite both;}
   .sub .dots span:nth-child(2) {animation-delay: .2s;} .sub .dots span:nth-child(3) {animation-delay: .4s;}
+  .navidad {color:#ff6b6b; font-weight:900; letter-spacing:3px; text-transform:uppercase; text-shadow:0 0 12px rgba(255,80,80,.6);
+    animation: aparecer 1.1s ease .3s both;}
+  #nieve {position:absolute; inset:0; width:100%; height:100%; pointer-events:none;}
   .barra {width: 220px; height: 6px; border-radius: 6px; background: rgba(255,255,255,.15); overflow: hidden;}
   .barra div {height: 100%; width: 0; background: linear-gradient(90deg, #f0c27b, #fff1c9); transition: width .6s ease;}
   .nota {color: rgba(217,195,154,.65); font-size: 13px; text-align: center; padding: 0 20px; max-width: 360px;
@@ -38,13 +41,31 @@
 </head>
 <body>
 <div id="splash">
-  <img class="pieza" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0NSIgaGVpZ2h0PSI0NSIgdmlld0JveD0iMCAwIDQ1IDQ1Ij4KPGcgc3Ryb2tlPSIjMjIyIiBzdHJva2Utd2lkdGg9IjEuMSIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+CjxlbGxpcHNlIGN4PSIyMi41IiBjeT0iOC42IiByeD0iNy42IiByeT0iMS43IiBmaWxsPSIjZmZmIi8+CjxwYXRoIGZpbGw9IiNmZmYiIGQ9Ik0xNSAxMCBIMzAgTDIzLjYgMjIuNSBMMzAgMzUgSDE1IEwyMS40IDIyLjUgWiIvPgo8cGF0aCBmaWxsPSIjOGM5ZGEzIiBkPSJNMTguMyAxMi4zIEgyNi43IEwyMi41IDIwLjYgWiBNMjIuNSAyNC40IEwyNi43IDMyLjggSDE4LjMgWiIgc3Ryb2tlLXdpZHRoPSIwLjkiLz4KPHJlY3QgeD0iMTQuMiIgeT0iMzUiIHdpZHRoPSIxNi42IiBoZWlnaHQ9IjIuNCIgZmlsbD0iI2ZmZiIvPgo8cGF0aCBkPSJNMTQuNiAzNi4yIEgzMC40IiBzdHJva2Utd2lkdGg9IjAuNyIvPgo8ZWxsaXBzZSBjeD0iMjIuNSIgY3k9IjM4LjMiIHJ4PSI3LjQiIHJ5PSIxLjMiIGZpbGw9IiNmZmYiLz4KPC9nPjwvc3ZnPg==" alt="Guerrero">
+  <canvas id="nieve"></canvas>
+  <img class="pieza" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0NSIgaGVpZ2h0PSI0NSIgdmlld0JveD0iMCAwIDQ1IDQ1Ij4KPGcgc3Ryb2tlPSIjMjIyIiBzdHJva2Utd2lkdGg9IjEuMSIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+CjxlbGxpcHNlIGN4PSIyMi41IiBjeT0iOC42IiByeD0iNy42IiByeT0iMS43IiBmaWxsPSIjZmZmIi8+CjxwYXRoIGZpbGw9IiNmZmYiIGQ9Ik0xNSAxMCBIMzAgTDIzLjYgMjIuNSBMMzAgMzUgSDE1IEwyMS40IDIyLjUgWiIvPgo8cGF0aCBmaWxsPSIjOGM5ZGEzIiBkPSJNMTguMyAxMi4zIEgyNi43IEwyMi41IDIwLjYgWiBNMjIuNSAyNC40IEwyNi43IDMyLjggSDE4LjMgWiIgc3Ryb2tlLXdpZHRoPSIwLjkiLz4KPHJlY3QgeD0iMTQuMiIgeT0iMzUiIHdpZHRoPSIxNi42IiBoZWlnaHQ9IjIuNCIgZmlsbD0iI2ZmZiIvPgo8cGF0aCBkPSJNMTQuNiAzNi4yIEgzMC40IiBzdHJva2Utd2lkdGg9IjAuNyIvPgo8ZWxsaXBzZSBjeD0iMjIuNSIgY3k9IjM4LjMiIHJ4PSI3LjQiIHJ5PSIxLjMiIGZpbGw9IiNmZmYiLz4KPC9nPgo8ZyBzdHJva2UtbGluZWpvaW49InJvdW5kIj4KPHBhdGggZD0iTTE1LjYgNy40IEMxNi4yIDMuNiAxOS42IDEuMSAyNCAxLjIgQzI4LjQgMS4zIDMxLjYgMy40IDMzLjYgNi45IEwzMS4yIDggQzMwLjQgNi40IDI5LjMgNS42IDI4LjMgNS43IEMyOS4xIDYuNiAyOS40IDcuNCAyOS40IDggWiIKIGZpbGw9IiNkNjI4MjgiIHN0cm9rZT0iIzdhMGQwZCIgc3Ryb2tlLXdpZHRoPSIwLjkiLz4KPHBhdGggZD0iTTE4LjIgNi4yIEMxOS42IDMuNiAyMi40IDIuNCAyNS4yIDIuOCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmY2YjZiIiBzdHJva2Utd2lkdGg9IjAuOSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBvcGFjaXR5PSIuOCIvPgo8cmVjdCB4PSIxNC4zIiB5PSI2LjQiIHdpZHRoPSIxNi40IiBoZWlnaHQ9IjMuNiIgcng9IjEuOCIgZmlsbD0iI2ZmZiIgc3Ryb2tlPSIjOWFhNWFiIiBzdHJva2Utd2lkdGg9IjAuOCIvPgo8Y2lyY2xlIGN4PSIzMy40IiBjeT0iNy4zIiByPSIyLjMiIGZpbGw9IiNmZmYiIHN0cm9rZT0iIzlhYTVhYiIgc3Ryb2tlLXdpZHRoPSIwLjgiLz4KPC9nPjwvc3ZnPg==" alt="Guerrero">
   <h1>Ajedrez Guerrero</h1>
+  <div class="navidad">¡Feliz Navidad!</div>
   <div class="sub">Cargando<span class="dots"><span>.</span><span>.</span><span>.</span></span></div>
   <div class="barra"><div id="progreso"></div></div>
   <div class="nota" id="nota">Preparando el tablero, puede tardar unos segundos.</div>
 </div>
 <script>
+(function () {           // nieve
+  var c = document.getElementById('nieve'), x = c.getContext('2d'), w, hh, copos = [];
+  function medir() { var d = Math.min(2, devicePixelRatio || 1); w = c.clientWidth; hh = c.clientHeight; c.width = w * d; c.height = hh * d; x.setTransform(d, 0, 0, d, 0, 0); }
+  function nuevo(a) { var r = Math.random() * 3.4 + 1; return {x: Math.random() * w, y: a ? -10 : Math.random() * hh, r: r, v: .4 + r * .35, f: Math.random() * 6.3, o: .45 + Math.random() * .5}; }
+  medir(); addEventListener('resize', medir);
+  for (var i = 0; i < (innerWidth < 600 ? 120 : 220); i++) copos.push(nuevo(false));
+  (function cuadro() {
+    x.clearRect(0, 0, w, hh);
+    copos.forEach(function (p) {
+      p.f += .012; p.y += p.v; p.x += Math.sin(p.f) * .45; if (p.y > hh + 8) { var n = nuevo(true); for (var k in n) p[k] = n[k]; }
+      x.beginPath(); x.fillStyle = 'rgba(255,255,255,' + p.o + ')'; x.shadowColor = 'rgba(255,255,255,.8)'; x.shadowBlur = p.r * 2;
+      x.arc(p.x, p.y, p.r, 0, 6.283); x.fill();
+    });
+    requestAnimationFrame(cuadro);
+  })();
+})();
 (function () {
   var SERVIDOR = 'https://ajedrez-guerrero.onrender.com';
   var inicio = Date.now(), listo = false;

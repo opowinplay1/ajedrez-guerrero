@@ -228,45 +228,50 @@ window.AG = (function () {
   }, true);
 
   // ---------------------------------------------------------------- arrastrar y soltar
+  // Mouse: se arrastra al tiro. Dedo: mantener presionada la pieza un instante (o deslizar de lado) y arrastrar;
+  // un gesto vertical rapido sigue bajando la pagina.
   let d = null;
-  document.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
-    const c = celdaDe(e.target);
-    if (!c || !c.closest('#pywebio-scope-board')) return;
+  function puedeArrastrar(c) {
+    if (!c || !c.closest('#pywebio-scope-board')) return null;
     const [x, y] = xy(c);
     const pre = !legales[clave(x, y)] && !!premovibles[clave(x, y)];
-    if (!legales[clave(x, y)] && !pre) return;
-    d = { c, x0: x, y0: y, img: imagenDe(c), px: e.clientX, py: e.clientY, drag: false, g: null, pre };
-  });
-  document.addEventListener('pointermove', (e) => {
-    if (!d) return;
-    if (!d.drag) {
-      if (Math.hypot(e.clientX - d.px, e.clientY - d.py) < 6) return;
-      // con el dedo, un gesto mas vertical que horizontal es para bajar la pagina, no para arrastrar
-      if (e.pointerType === 'touch' && Math.abs(e.clientY - d.py) > Math.abs(e.clientX - d.px)) { d = null; return; }
-      d.drag = true;
-      if (d.pre) { premove = null; presel = [d.x0, d.y0]; pintarPre(); }
-      else if (!(sel && sel[0] === d.x0 && sel[1] === d.y0)) { mostrar(d.x0, d.y0); clickProgramado(d.c); }
-      const r = d.c.getBoundingClientRect();
-      d.g = document.createElement('div');
-      d.g.style.cssText = 'position:fixed;width:' + r.width * 1.15 + 'px;height:' + r.height * 1.15 + 'px;background:' +
-        getComputedStyle(d.img).backgroundImage + ' center/100% no-repeat;z-index:10000;pointer-events:none;' +
-        'filter:drop-shadow(0 8px 10px rgba(0,0,0,.45));transform:translate(-50%,-50%);';
-      document.body.appendChild(d.g);
-      d.img.style.opacity = '.3';
-    }
-    d.g.style.left = e.clientX + 'px';
-    d.g.style.top = e.clientY + 'px';
-    e.preventDefault();
-  }, { passive: false });
-  document.addEventListener('pointerup', (e) => {
-    if (!d) return;
+    if (!legales[clave(x, y)] && !pre) return null;
+    const img = imagenDe(c); if (!img) return null;
+    return { c, x0: x, y0: y, img, pre };
+  }
+  function empezar(px, py, tactil) {
+    d.drag = true;
+    if (d.pre) { premove = null; presel = [d.x0, d.y0]; pintarPre(); }
+    else if (!(sel && sel[0] === d.x0 && sel[1] === d.y0)) { mostrar(d.x0, d.y0); clickProgramado(d.c); }
+    const r = d.c.getBoundingClientRect();
+    const k = tactil ? 1.45 : 1.15;                  // con el dedo la pieza se ve mas grande y por encima del dedo
+    d.dy = tactil ? -r.height * 0.75 : 0;
+    d.g = document.createElement('div');
+    d.g.style.cssText = 'position:fixed;width:' + r.width * k + 'px;height:' + r.height * k + 'px;background:' +
+      getComputedStyle(d.img).backgroundImage + ' center/100% no-repeat;z-index:10000;pointer-events:none;' +
+      'filter:drop-shadow(0 10px 12px rgba(0,0,0,.5));transform:translate(-50%,-50%) scale(.85);' +
+      'transition:transform .12s cubic-bezier(.3,.7,.4,1.4);will-change:left,top;';
+    document.body.appendChild(d.g);
+    requestAnimationFrame(() => { if (d && d.g) d.g.style.transform = 'translate(-50%,-50%) scale(1)'; });
+    d.img.style.opacity = '.3';
+    mover(px, py);
+    if (tactil && navigator.vibrate) { try { navigator.vibrate(12); } catch (e) {} }
+  }
+  function mover(px, py) {
+    d.g.style.left = px + 'px';
+    d.g.style.top = (py + d.dy) + 'px';
+    const t = celdaDe(document.elementFromPoint(px, py + d.dy * 0.6));
+    const sobre = t && t.closest('#pywebio-scope-board') ? xy(t) : null;
+    marcar('ag-sobre', sobre && (d.pre || jugadaA(sobre[0], sobre[1])) ? [sobre] : []);
+  }
+  function soltar(px, py) {
     const a = d; d = null;
-    if (!a.drag) return;
+    marcar('ag-sobre', []);
+    if (!a || !a.drag) return;
     a.g.remove(); a.img.style.opacity = '';
-    suprimir = true; setTimeout(() => suprimir = false, 80);
-    const t = celdaDe(document.elementFromPoint(e.clientX, e.clientY));
-    if (!t) return;
+    suprimir = true; setTimeout(() => suprimir = false, 120);
+    const t = celdaDe(document.elementFromPoint(px, py + (a.dy || 0) * 0.6));
+    if (!t || !t.closest('#pywebio-scope-board')) return;
     const [x, y] = xy(t);
     if (a.pre) {
       if (x === a.x0 && y === a.y0) return;
@@ -278,11 +283,61 @@ window.AG = (function () {
     deseleccionar();
     clickProgramado(t);
     optimista(a.x0, a.y0, x, y, j, true);
-  });
-  document.addEventListener('pointercancel', () => {
+  }
+  function cancelar() {
     if (d && d.g) { d.g.remove(); d.img.style.opacity = ''; }
+    if (d && d.timer) clearTimeout(d.timer);
+    marcar('ag-sobre', []);
     d = null;
+  }
+
+  // mouse y lapiz
+  document.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch' || e.button !== 0) return;
+    const info = puedeArrastrar(celdaDe(e.target)); if (!info) return;
+    d = Object.assign(info, { px: e.clientX, py: e.clientY, drag: false, g: null, dy: 0 });
   });
+  document.addEventListener('pointermove', (e) => {
+    if (!d || d.tactil) return;
+    if (!d.drag) { if (Math.hypot(e.clientX - d.px, e.clientY - d.py) < 5) return; empezar(e.clientX, e.clientY, false); }
+    mover(e.clientX, e.clientY);
+    e.preventDefault();
+  }, { passive: false });
+  document.addEventListener('pointerup', (e) => { if (d && !d.tactil) soltar(e.clientX, e.clientY); });
+  document.addEventListener('pointercancel', () => { if (d && !d.tactil) cancelar(); });
+
+  // dedo
+  document.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) { cancelar(); return; }
+    const t = e.touches[0];
+    const info = puedeArrastrar(celdaDe(e.target)); if (!info) return;
+    d = Object.assign(info, { px: t.clientX, py: t.clientY, drag: false, g: null, dy: 0, tactil: true });
+    d.timer = setTimeout(() => { if (d && d.tactil && !d.drag) { d.listo = true; d.img.style.transform = 'scale(1.12)'; } }, 160);
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (!d || !d.tactil) return;
+    const t = e.touches[0];
+    if (!d.drag) {
+      const dx = t.clientX - d.px, dy = t.clientY - d.py, dist = Math.hypot(dx, dy);
+      if (dist < 6) return;
+      // presionada un instante, o gesto mas horizontal que vertical: arrastrar; si no, bajar la pagina
+      if (d.listo || Math.abs(dx) > Math.abs(dy) * 1.2) {
+        clearTimeout(d.timer); d.img.style.transform = ''; empezar(t.clientX, t.clientY, true);
+      } else { d.img.style.transform = ''; cancelar(); return; }
+    }
+    e.preventDefault();
+    mover(t.clientX, t.clientY);
+  }, { passive: false });
+  document.addEventListener('touchend', (e) => {
+    if (!d || !d.tactil) return;
+    clearTimeout(d.timer);
+    if (d.img) d.img.style.transform = '';
+    if (!d.drag) { d = null; return; }       // fue un toque: lo maneja el click normal
+    const t = e.changedTouches[0];
+    e.preventDefault();
+    soltar(t.clientX, t.clientY);
+  }, { passive: false });
+  document.addEventListener('touchcancel', () => { if (d && d.tactil) { if (d.img) d.img.style.transform = ''; cancelar(); } });
 
   // ---------------------------------------------------------------- llamadas desde el servidor
   function animar(movs) {

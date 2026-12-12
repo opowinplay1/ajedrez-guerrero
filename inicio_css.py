@@ -32,6 +32,10 @@ html, body {overflow-x: clip;}
   #pywebio-scope-acciones .btn, .btn-sonido {padding: 9px 12px !important; font-size: .92em;}
 }
 
+/* casilla bajo la pieza que se arrastra */
+.ag-sobre {box-shadow: inset 0 0 0 4px rgba(255,255,255,.85), inset 0 0 0 999px rgba(255,255,255,.12) !important;}
+#pywebio-scope-board td > div[id^="pywebio-scope-"] > div, #pywebio-scope-board button {transition: transform .12s ease;}
+
 /* ===== Inicio de calidad ===== */
 /* el panel del formulario siempre en el flujo normal de la pagina (nunca fijo abajo) */
 #input-container.fixed {position:static !important; height:auto !important; padding:0 !important; box-shadow:none !important; margin-bottom:40px !important;}

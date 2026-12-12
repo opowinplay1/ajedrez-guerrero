@@ -36,6 +36,7 @@ import json
 from avatares import avatar, plantillas, nombre_bot, CSS as CSS_AVATARES
 import revision
 from inicio_css import CSS as CSS_INICIO
+from navidad import NAVIDAD, CHIP as CHIP_NAVIDAD, CSS as CSS_NAVIDAD, JS as JS_NAVIDAD
 from reloj import Reloj, TIEMPOS, VALORES, ETIQUETAS, texto_corto
 from chessmaker.events import EventPriority
 
@@ -311,7 +312,10 @@ REPO_URL = os.environ.get("REPO_URL", "")
 
 
 def _data_uri(file_name: str) -> str:
-    data = base64.b64encode(PIEZAS[file_name.removesuffix(".svg")].encode()).decode()
+    clave = file_name.removesuffix(".svg")
+    if NAVIDAD and clave + "_navidad" in PIEZAS:
+        clave += "_navidad"          # en Navidad el Guerrero lleva gorro
+    data = base64.b64encode(PIEZAS[clave].encode()).decode()
     return f"'data:image/svg+xml;base64,{data}'"
 
 
@@ -405,7 +409,8 @@ def put_splash():
     icono = PIECE_URLS["Guerrero"][0].strip("'")
     put_html(
         f'<div id="splash"><img class="pieza" src="{icono}" alt="Guerrero">'
-        '<h1>Ajedrez Guerrero</h1><div class="sub">Preparando el tablero...</div>'
+        '<h1>Ajedrez Guerrero</h1>' + ('<div class="navidad">¡Feliz Navidad!</div>' if NAVIDAD else '') +
+        '<div class="sub">Preparando el tablero...</div>'
         '<div class="barra"><div></div></div></div>'
     )
 
@@ -510,6 +515,7 @@ def put_hero():
         '<div class="hero">'
         f'<div class="hero-emblema">{avatar("Guerrero", PIECE_URLS, 104)}</div>'
         '<div class="hero-titulo"><span>Ajedrez</span> <span>Guerrero</span></div>'
+        + (CHIP_NAVIDAD if NAVIDAD else '') +
         '<div class="hero-sub">El ajedrez clásico, con una pieza que empuja y arrastra peones</div>'
         '<div class="hero-chips"><span>' + svg("espadas") + 'Empuje y arrastre</span><span>' + svg("bot") +
         '21 bots, de 100 a 2000</span><span>' + svg("mundo") + 'Online y con amigos</span></div>'
@@ -1450,8 +1456,8 @@ def start_pywebio_chess_server(
     @config(
         title="Ajedrez Guerrero",
         description="Ajedrez Guerrero: ajedrez con Guerreros que empujan y arrastran peones.",
-        css_style=CSS + CSS_AVATARES + CSS_INICIO,
-        js_code=TABLERO_JS,
+        css_style=CSS + CSS_AVATARES + CSS_INICIO + (CSS_NAVIDAD if NAVIDAD else ""),
+        js_code=TABLERO_JS + (JS_NAVIDAD if NAVIDAD else ""),
     )
     def main():
         registrar_sesion()
