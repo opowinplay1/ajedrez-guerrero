@@ -507,6 +507,22 @@ window.AG = (function () {
     if (sp && getComputedStyle(sp).visibility === 'hidden') sp.remove();
   }, 800);
 
+  // ---------------------------------------------------------------- PyWebIO "fija" el formulario abajo y entonces
+  // bloquea la rueda y el dedo sobre el (por eso no se podia bajar en el inicio). Se desactiva siempre.
+  function sinPanelFijo() {
+    const a = document.getElementById('input-container');
+    if (!a) return;
+    if (a.classList.contains('fixed')) a.classList.remove('fixed');
+    if (!a.dataset.agObs) {
+      a.dataset.agObs = '1';
+      new MutationObserver(() => { if (a.classList.contains('fixed')) a.classList.remove('fixed'); })
+        .observe(a, { attributes: true, attributeFilter: ['class'] });
+    }
+  }
+  sinPanelFijo();
+  document.addEventListener('DOMContentLoaded', sinPanelFijo);
+  setInterval(sinPanelFijo, 500);
+
   setTimeout(pintarBotonSonido, 500);
   return { estado: () => ({ legales: Object.keys(legales).length, sel, premove, presel, pre: Object.keys(premovibles).length, opt: document.querySelectorAll('.ag-optimista').length }), jaque, online, pedirSync, reloj, marcar, animar, setLegales, sonido, alternarSonido, pintarBotonSonido, deseleccionar };
 })();
