@@ -935,7 +935,8 @@ def ver_revision():
 
     with game.revision_lock:
         if game.revision is None:
-            game.revision = revision.revisar(game.historia, avance=avance, presupuesto=35.0)
+            from calculo import analizar
+            game.revision = revision.revisar(game.historia, avance=avance, presupuesto=25.0, analizador=analizar)
     mostrar_revision(game.revision)
 
 
@@ -1309,12 +1310,12 @@ def mover_bot(game: Game, nivel: str, aviso):
                 return
             estado = desde_chessmaker(tablero)
             lado = tablero.current_player.name
-        from bot import elegir_jugada
+        from calculo import jugada_bot
         limite = None
         reloj = getattr(game, "reloj", None)
         if reloj is not None:
             limite = reloj.restante(lado) / 30 + reloj.inc * 0.6
-        jugada = elegir_jugada(estado, nivel, limite)
+        jugada = jugada_bot(estado, nivel, limite)
         espera = 0.35 - (time.time() - inicio)
         if espera > 0:
             time.sleep(espera)
@@ -1537,8 +1538,10 @@ def start_pywebio_chess_server(
                  nivel=form_result["nivel"], color=form_result["color"].split(" ")[-1],
                  tiempo=form_result["tiempo"])
 
+    import calculo
+    threading.Thread(target=calculo.precalentar, daemon=True).start()
     start_server(main, port=port, remote_access=remote_access, debug=debug, cdn=False,
-                 reconnect_timeout=60, websocket_ping_interval=20, websocket_ping_timeout=20)
+                 reconnect_timeout=60, websocket_ping_interval=None)
 
 
 if __name__ == "__main__":

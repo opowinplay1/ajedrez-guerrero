@@ -166,7 +166,7 @@ def analizar_posicion(e, jugada, tiempo=0.3, prof_max=4):
     return {"clase": clase, "mejor": None if jugada == mejor_j else notacion(e, mejor_j), "perdida": perdida, "eval": ev}
 
 
-def revisar(historia, avance=None, presupuesto=40.0):
+def revisar(historia, avance=None, presupuesto=40.0, analizador=None):
     """historia: lista de estados (inicio + uno por jugada). Devuelve dict con jugadas y resumen."""
     n = len(historia) - 1
     t = max(0.08, min(0.4, presupuesto / max(1, n)))
@@ -176,7 +176,7 @@ def revisar(historia, avance=None, presupuesto=40.0):
         j = jugada_entre(e, sig)
         if j is None:
             continue
-        info = analizar_posicion(e, j, tiempo=t)
+        info = (analizador or (lambda e_, j_, t_: analizar_posicion(e_, j_, tiempo=t_)))(e, j, t)
         info.update({"san": notacion(e, j), "color": e.turno, "num": i // 2 + 1})
         jugadas.append(info)
         if avance:
