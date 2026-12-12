@@ -19,9 +19,9 @@ html, body {overflow-x: clip;}
 #pywebio-scope-board td > div[style*="#f0d9b5"]::before, #pywebio-scope-board td > div[style*="#f0d9b5"]::after {color: #b58863;}
 #pywebio-scope-board td > div[style*="#b58863"]::before, #pywebio-scope-board td > div[style*="#b58863"]::after {color: #f0d9b5;}
 .ag-reloj {max-width: calc(var(--sq) * 8) !important;}
-/* tocar el tablero solo bloquea el desplazamiento sobre piezas que se pueden mover */
-#pywebio-scope-board td > div, #pywebio-scope-board button {touch-action: manipulation !important;}
-#pywebio-scope-board td > div.ag-mov, #pywebio-scope-board td > div.ag-mov button {touch-action: none !important;}
+/* la pagina se puede desplazar con el dedo desde cualquier punto, tambien sobre el tablero y sus piezas */
+#pywebio-scope-board, #pywebio-scope-board *, #pywebio-scope-board td > div.ag-mov, #pywebio-scope-board td > div.ag-mov button {
+  touch-action: pan-y pinch-zoom !important;}
 @media (max-width: 600px) {
   .container {padding-left: 4px !important; padding-right: 4px !important; max-width: 100% !important;}
   #output-container:has(#pywebio-scope-board) {padding: 10px 5px 8px !important; margin-top: 6px !important; border-radius: 12px !important;}

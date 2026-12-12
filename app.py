@@ -159,8 +159,8 @@ footer {display: none !important;}
 
 
 /* Movilidad: resaltados y arrastre */
-#pywebio-scope-board td > div {touch-action: none; user-select: none; -webkit-user-select: none;}
-#pywebio-scope-board button {touch-action: none; -webkit-tap-highlight-color: transparent;}
+#pywebio-scope-board td > div {touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none;}
+#pywebio-scope-board button {touch-action: pan-y pinch-zoom; -webkit-tap-highlight-color: transparent;}
 #pywebio-scope-board button:focus {box-shadow: none !important; outline: none;}
 .ag-ultima {box-shadow: inset 0 0 0 999px rgba(255, 210, 70, .42);}
 .ag-sel {box-shadow: inset 0 0 0 999px rgba(110, 190, 80, .5);}

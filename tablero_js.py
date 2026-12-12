@@ -242,6 +242,8 @@ window.AG = (function () {
     if (!d) return;
     if (!d.drag) {
       if (Math.hypot(e.clientX - d.px, e.clientY - d.py) < 6) return;
+      // con el dedo, un gesto mas vertical que horizontal es para bajar la pagina, no para arrastrar
+      if (e.pointerType === 'touch' && Math.abs(e.clientY - d.py) > Math.abs(e.clientX - d.px)) { d = null; return; }
       d.drag = true;
       if (d.pre) { premove = null; presel = [d.x0, d.y0]; pintarPre(); }
       else if (!(sel && sel[0] === d.x0 && sel[1] === d.y0)) { mostrar(d.x0, d.y0); clickProgramado(d.c); }
